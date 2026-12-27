@@ -1,0 +1,141 @@
+// Costco: requests and conversion to the common receipt format (docs/OUTPUT.md).
+// Which parts of Costco's API are verified and which are assumed: docs/recon/costco.md.
+
+export const SITE = "https://www.costco.com/*";
+export const ORDERS_PAGE = "https://www.costco.com/myaccount/#/app/4900eb1f-0c10-4bd9-99c3-c59e6c1ecebf/ordersandpurchases";
+
+const API = "https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql";
+// Costco's own web app id, the same for every visitor.
+const CLIENT_IDENTIFIER = "481b1aec-aa3b-454b-b81b-48187e28f205";
+
+// Ask only for fields that end up in the file. The membership number is left out on purpose.
+const RECEIPTS_QUERY = `query receiptsWithCounts($startDate: String!, $endDate: String!, $documentType: String!, $documentSubType: String!) {
+  receiptsWithCounts(startDate: $startDate, endDate: $endDate, documentType: $documentType, documentSubType: $documentSubType) {
+    receipts {
+      warehouseName documentType transactionType transactionDateTime transactionBarcode
+      total subTotal taxes
+      itemArray { itemNumber itemDescription01 itemDescription02 unit amount fuelUnitQuantity fuelUomCode }
+      tenderArray { tenderDescription amountTender displayAccountNumber }
+    }
+  }
+}`.replace(/\s+/g, " ");
+
+const pad = (n) => String(n).padStart(2, "0");
+const utc = (iso) => new Date(`${iso}T00:00:00Z`);
+const iso = (d) => d.toISOString().slice(0, 10);
+
+/** Split [from, to] (YYYY-MM-DD, inclusive) into windows of at most 90 days, newest first, no overlap. */
+export function windows(from, to) {
+  const out = [];
+  let end = utc(to);
+  const floor = utc(from);
+  while (end >= floor) {
+    const start = new Date(Math.max(floor.getTime(), end.getTime() - 89 * 864e5));
+    out.push([iso(start), iso(end)]);
+    end = new Date(start.getTime() - 864e5);
+  }
+  return out;
+}
+
+/** Costco wants M/DD/YYYY here. */
+export function apiDate(day) {
+  const d = utc(day);
+  return `${d.getUTCMonth() + 1}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
+}
+
+export function receiptsRequest(from, to) {
+  return {
+    url: API,
+    clientIdentifier: CLIENT_IDENTIFIER,
+    body: JSON.stringify({
+      query: RECEIPTS_QUERY,
+      variables: { startDate: apiDate(from), endDate: apiDate(to), documentType: "all", documentSubType: "all" },
+    }),
+  };
+}
+
+/**
+ * Runs inside the Costco tab (chrome.scripting), so it can't use anything outside itself.
+ * The sign-in token is read and used here and never returned to the extension.
+ */
+export async function requestInPage({ url, clientIdentifier, body }) {
+  const token = localStorage.getItem("idToken");
+  if (!token) return { error: "signed-out" };
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      credentials: "omit",
+      headers: {
+        "content-type": "application/json-patch+json",
+        "client-identifier": clientIdentifier,
+        "costco-x-authorization": `Bearer ${token}`,
+        "costco-x-wcs-clientid": localStorage.getItem("clientID") || "",
+        "costco.env": "ecom",
+        "costco.service": "restOrders",
+      },
+      body,
+    });
+    if (res.status === 401 || res.status === 403) return { error: "signed-out" };
+    if (!res.ok) return { error: `Costco answered HTTP ${res.status}` };
+    return { json: await res.json() };
+  } catch (e) {
+    return { error: `Request failed: ${e.message}` };
+  }
+}
+
+/** Receipts in an API answer; throws when the answer isn't the expected shape (never "no receipts" by accident). */
+export function receiptsFrom(json) {
+  if (json?.errors?.length) throw new Error(`Costco refused the request: ${json.errors.map((e) => e.message).join("; ")}`);
+  const list = json?.data?.receiptsWithCounts?.receipts;
+  if (!Array.isArray(list)) throw new Error("Costco's answer has changed: no receipt list in it");
+  return list;
+}
+
+function amount(value, field) {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isFinite(n)) throw new Error(`Costco receipt: ${field} is not a number`);
+  return Math.round(n * 100) / 100;
+}
+const text = (...parts) => parts.map((p) => String(p ?? "").trim()).filter(Boolean).join(" ");
+const cents = (n) => Math.round(n * 100);
+
+/** One Costco warehouse receipt -> common format. Throws on a missing id, date or amount. */
+export function normalize(raw) {
+  const id = text(raw.transactionBarcode);
+  if (!id) throw new Error("Costco receipt without a barcode number");
+  const date = String(raw.transactionDateTime ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Costco receipt without a readable date");
+  const total = amount(raw.total, "total");
+  const tax = amount(raw.taxes ?? 0, "taxes");
+  const items = (raw.itemArray ?? []).map((i) => {
+    const item = {
+      sku: text(i.itemNumber),
+      description: text(i.itemDescription01, i.itemDescription02),
+      quantity: i.unit ?? null,
+      amount: amount(i.amount, "item amount"),
+    };
+    if (i.fuelUnitQuantity) item.fuel = { quantity: i.fuelUnitQuantity, unit: text(i.fuelUomCode) };
+    return item;
+  });
+  const sum = items.reduce((s, i) => s + cents(i.amount), 0);
+  return {
+    schema: "receipt-downloader/1",
+    store: "costco",
+    id,
+    date,
+    merchant: "Costco",
+    fulfilment: "in-store",
+    location: text(raw.warehouseName),
+    store_type: text(raw.documentType, raw.transactionType),
+    subtotal: raw.subTotal == null ? null : amount(raw.subTotal, "subTotal"),
+    tax,
+    total,
+    items_check: !items.length ? "na" : sum + cents(tax) === cents(total) ? "ok" : "mismatch",
+    items,
+    payments: (raw.tenderArray ?? []).map((t) => ({
+      method: text(t.tenderDescription),
+      amount: amount(t.amountTender, "payment amount"),
+      card_last4: /(\d{4})\s*$/.exec(text(t.displayAccountNumber))?.[1] ?? null,
+    })),
+  };
+}

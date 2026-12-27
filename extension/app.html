@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Receipt Downloader</title>
+<link rel="stylesheet" href="app.css">
+<h1>Receipt Downloader</h1>
+<section>
+  <h2>Costco warehouse receipts</h2>
+  <form id="check">
+    <label>From <input type="date" id="from" required></label>
+    <button>Check for receipts</button>
+    <button type="button" id="open">Open Costco orders page</button>
+  </form>
+  <p id="status" role="status">Sign in at costco.com in another tab, then check.</p>
+  <div id="results" hidden>
+    <table>
+      <thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Warehouse</th><th class="n">Total</th><th>State</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p>
+      <button id="save">Save selected</button>
+      <button id="have">I already have these</button>
+      <button id="forget">Mark as new again</button>
+    </p>
+  </div>
+</section>
+<script type="module" src="app.js"></script>
+</html>
