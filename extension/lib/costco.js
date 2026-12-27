@@ -12,9 +12,9 @@ const CLIENT_IDENTIFIER = "481b1aec-aa3b-454b-b81b-48187e28f205";
 const RECEIPTS_QUERY = `query receiptsWithCounts($startDate: String!, $endDate: String!, $documentType: String!, $documentSubType: String!) {
   receiptsWithCounts(startDate: $startDate, endDate: $endDate, documentType: $documentType, documentSubType: $documentSubType) {
     receipts {
-      warehouseName documentType transactionType transactionDateTime transactionBarcode
+      warehouseName warehouseAddress1 documentType transactionType transactionDateTime transactionBarcode
       total subTotal taxes
-      itemArray { itemNumber itemDescription01 itemDescription02 unit amount fuelUnitQuantity fuelUomCode }
+      itemArray { itemNumber itemDescription01 itemDescription02 unit amount taxFlag fuelUnitQuantity fuelUomCode }
       tenderArray { tenderDescription amountTender displayAccountNumber }
     }
   }
@@ -113,6 +113,7 @@ export function normalize(raw) {
       description: text(i.itemDescription01, i.itemDescription02),
       quantity: i.unit ?? null,
       amount: amount(i.amount, "item amount"),
+      tax_flag: text(i.taxFlag),
     };
     if (i.fuelUnitQuantity) item.fuel = { quantity: i.fuelUnitQuantity, unit: text(i.fuelUomCode) };
     return item;
@@ -123,9 +124,11 @@ export function normalize(raw) {
     store: "costco",
     id,
     date,
+    time: /T(\d{2}:\d{2})/.exec(raw.transactionDateTime)?.[1] ?? null,
     merchant: "Costco",
     fulfilment: "in-store",
     location: text(raw.warehouseName),
+    address: text(raw.warehouseAddress1),
     store_type: text(raw.documentType, raw.transactionType),
     subtotal: raw.subTotal == null ? null : amount(raw.subTotal, "subTotal"),
     tax,

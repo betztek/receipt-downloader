@@ -4,24 +4,28 @@ Updated: 2026-12-27
 
 ## Now
 
-Version 0.1: Costco warehouse receipts to JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works in Chromium against a fake Costco (`npm run e2e`). Not yet run on the real site.
+Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works in Chromium against a fake Costco (`npm run e2e`). Not yet run on the real site.
 
 ## Next
 
 - [ ] Fix what the first live run shows; replace "assumed" with "verified" in `docs/recon/costco.md`.
 - [ ] Online orders, once the recon answers are in.
 - [ ] Firefox: the manifest is prepared, nothing tested. A permanent install needs signing by Mozilla.
+- [ ] PDF: add what a printed receipt still lacks (city, member number, register), once recon says which fields hold it.
 - [ ] Icons.
 
 ## Owner
 
 - [ ] First live run on Windows: README → Install and Use. Report the status line and the State column, no receipt details in this repo.
+- [ ] Scan the barcode of a printed PDF and of the same receipt on Costco's page with a phone scanner app: same number? (Do this before relying on the PDF for a return.)
 - [ ] Recon: run the prompt in `docs/recon/costco.md` with Claude in Chrome and paste the answer in chat.
 
 ## Decided
 
 - Old receipts as far back as the store goes, in small batches to avoid account trouble (owner, 2026-12-27).
 - The user picks the save location (owner, 2026-12-27). Firefox lacks the picker ([bug 1909237](https://bugzilla.mozilla.org/show_bug.cgi?id=1909237)): Downloads there.
+
+- Each receipt also as a printable PDF with its barcode, for returns and claims; JSON stays for processing (owner, 2026-12-27).
 
 ## Done (recent)
 

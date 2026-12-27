@@ -5,12 +5,12 @@ import { fileBody, fileName } from "../extension/lib/output.js";
 import { refund, sale } from "./synthetic.js";
 
 test("file names", () => {
-  assert.equal(fileName(normalize(sale())), "2026-01-05 Costco Receipt 25.31.json");
-  assert.equal(fileName(normalize(refund())), "2026-01-05 Costco Refund 9.99.json");
+  assert.equal(fileName(normalize(sale())), "2026-01-05 Costco Receipt 25.31");
+  assert.equal(fileName(normalize(refund())), "2026-01-05 Costco Refund 9.99");
 });
 test("same day and total gets a number", () => {
-  const taken = new Set(["2026-01-05 Costco Receipt 25.31.json", "2026-01-05 Costco Receipt 25.31 2.json"]);
-  assert.equal(fileName(normalize(sale()), taken), "2026-01-05 Costco Receipt 25.31 3.json");
+  const taken = new Set(["2026-01-05 Costco Receipt 25.31", "2026-01-05 Costco Receipt 25.31 2"]);
+  assert.equal(fileName(normalize(sale()), taken), "2026-01-05 Costco Receipt 25.31 3");
 });
 test("only characters that are safe everywhere", () => {
   assert.match(fileName({ ...normalize(sale()), merchant: "O'Neil & Co: 1/2" }), /^[A-Za-z0-9 .-]+$/);

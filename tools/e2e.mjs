@@ -60,11 +60,13 @@ try {
   await app.waitForFunction(() => /^Saved|failed/.test(document.getElementById("status").textContent));
   assert.equal(await status.textContent(), "Saved 2 to Downloads/Receipts.");
   const names = await app.evaluate(() => window.asked);
-  assert.deepEqual(names.sort(), ["Receipts/2026-01-05 Costco Receipt 25.31.json", "Receipts/2026-01-05 Costco Refund 9.99.json"]);
+  assert.deepEqual(names.sort(), ["Receipt 25.31", "Refund 9.99"].flatMap((n) => [`Receipts/2026-01-05 Costco ${n}.json`, `Receipts/2026-01-05 Costco ${n}.pdf`]));
   if (process.argv[2]) await app.screenshot({ path: process.argv[2] });
   const saved = readdirSync(downloads, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
-  assert.equal(saved.length, 2);
-  const bodies = saved.map((f) => JSON.parse(readFileSync(path.join(f.parentPath, f.name))));
+  assert.equal(saved.length, 4);
+  const all = saved.map((f) => readFileSync(path.join(f.parentPath, f.name), "latin1"));
+  assert.equal(all.filter((b) => b.startsWith("%PDF-") && b.endsWith("%%EOF\n")).length, 2);
+  const bodies = all.filter((b) => b.startsWith("{")).map((b) => JSON.parse(b));
   assert.deepEqual(bodies.map((b) => b.total).sort(), [-9.99, 25.31]);
 
   await app.reload(); // what was saved is remembered
@@ -97,10 +99,10 @@ try {
   const inFolder = await app.evaluate(async () => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Chosen");
     const out = {};
-    for await (const [name, h] of dir.entries()) out[name] = JSON.parse(await (await h.getFile()).text()).id;
+    for await (const [name, h] of dir.entries()) out[name] = name.endsWith(".json") ? JSON.parse(await (await h.getFile()).text()).id : "pdf";
     return out;
   });
-  assert.deepEqual(inFolder, { "2026-01-05 Costco Receipt 25.31 2.json": old.transactionBarcode });
+  assert.deepEqual(inFolder, { "2026-01-05 Costco Receipt 25.31 2.json": old.transactionBarcode, "2026-01-05 Costco Receipt 25.31 2.pdf": "pdf" });
   assert.notEqual(await older([]), first);
   assert.match(await status.textContent(), /as far back as Costco goes/);
   console.log("e2e ok:", names.join(" | "));

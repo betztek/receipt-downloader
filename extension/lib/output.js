@@ -3,13 +3,13 @@
 
 export const FOLDER = "Receipts";
 
-/** `YYYY-MM-DD Merchant Receipt 123.45.json`; ` 2`, ` 3` when that name belongs to another receipt. */
+/** `YYYY-MM-DD Merchant Receipt 123.45`, shared by the .json and the .pdf; ` 2`, ` 3` when that name belongs to another receipt. */
 export function fileName(receipt, taken = new Set()) {
   const merchant = receipt.merchant.replace(/[^A-Za-z0-9 -]/g, "").trim();
   const kind = receipt.total < 0 ? "Refund" : "Receipt";
   const base = `${receipt.date} ${merchant} ${kind} ${Math.abs(receipt.total).toFixed(2)}`;
-  let name = `${base}.json`;
-  for (let n = 2; taken.has(name); n++) name = `${base} ${n}.json`;
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   return name;
 }
 

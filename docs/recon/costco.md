@@ -9,6 +9,8 @@
 | `tenderArray` fields | Assumed (a search result quoting a [public gist](https://gist.github.com/dlh3/7e18fec42cc7c43d51e93a6d2bcac6fb)) |
 | Discounts are negative lines with a `/item number` description | Assumed (same extension) |
 | `transactionDateTime` is local store time; refunds have negative amounts | Assumed |
+| The receipt barcode is Code 128 and holds `transactionBarcode` | Assumed |
+| `warehouseAddress1`, `taxFlag` | Assumed (the gist; the extension) |
 | Online orders: `getOnlineOrders`, `getOrderDetails` exist | Assumed; ship-to, shipment and payment fields unknown |
 | How far back receipts go | Unknown |
 
@@ -34,5 +36,7 @@ Privacy, for everything you report: field names, types and formats only. No valu
    d. On one receipt, do the item amounts plus tax equal the total? Yes or no only. The same for one gas receipt.
    e. What is the earliest period the page offers for each tab?
    f. Is there a print or PDF button on a receipt and on an online order? Does it fetch a file or only open the print dialog?
+   g. The barcode on an opened warehouse receipt: how is it drawn (image, SVG, canvas, which library), which type (for example Code 128), and does it hold exactly the transactionBarcode field, or something else?
+   h. Top to bottom, which kinds of lines does the on-screen receipt show that a printed copy would need (for example address, member number, register, cashier, items sold, approval code), and which field does each come from?
 5. If a step isn't possible, say so and go on. Don't guess.
 ```

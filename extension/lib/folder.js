@@ -1,37 +1,46 @@
 // Saving into a folder the user picked (File System Access API; Chrome and Edge, not Firefox).
 import { fileBody, fileName } from "./output.js";
+import { receiptPdf } from "./pdf.js";
 
 export const canPick = () => "showDirectoryPicker" in globalThis;
 
-async function contents(dir, name) {
+async function existing(dir, name) {
   try {
-    return await (await (await dir.getFileHandle(name)).getFile()).text();
+    return await (await dir.getFileHandle(name)).getFile();
   } catch (e) {
     if (e.name === "NotFoundError") return null;
     throw e;
   }
 }
 
-/** Writes the receipt and returns its file name. Never overwrites a different file; resolves once the browser has closed the file. */
+async function write(dir, name, body) {
+  const out = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  try {
+    await out.write(body);
+    await out.close();
+  } catch (e) {
+    await out.abort().catch(() => {});
+    throw new Error(`Saving ${name} failed: ${e.message}`);
+  }
+}
+
+/** Writes the receipt's .json and .pdf and returns their shared name. Never overwrites a different file; resolves once the browser has closed both files. */
 export async function writeReceipt(dir, receipt, taken = new Set()) {
   const body = fileBody(receipt);
   const used = new Set(taken);
   for (;;) {
     const name = fileName(receipt, used);
-    const there = await contents(dir, name);
-    if (there === body) return name;
-    if (there) { // an empty file is what a failed write leaves behind: reuse it
+    // An empty file is what a failed write leaves behind: treat it as not there.
+    const json = await existing(dir, `${name}.json`);
+    const pdf = await existing(dir, `${name}.pdf`);
+    const same = !!json?.size && (await json.text()) === body;
+    if (!same && (json?.size || pdf?.size)) {
       used.add(name);
       continue;
     }
-    const out = await (await dir.getFileHandle(name, { create: true })).createWritable();
-    try {
-      await out.write(body);
-      await out.close();
-    } catch (e) {
-      await out.abort().catch(() => {});
-      throw new Error(`Saving ${name} failed: ${e.message}`);
-    }
+    // PDF first: a .json then always has its .pdf beside it.
+    if (!pdf?.size) await write(dir, `${name}.pdf`, receiptPdf(receipt));
+    if (!same) await write(dir, `${name}.json`, body);
     return name;
   }
 }

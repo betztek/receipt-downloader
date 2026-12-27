@@ -2,6 +2,7 @@ import { batch, next } from "./lib/backfill.js";
 import * as costco from "./lib/costco.js";
 import { canPick, loadFolder, rememberFolder, writeReceipt } from "./lib/folder.js";
 import { FOLDER, fileBody, fileName } from "./lib/output.js";
+import { receiptPdf } from "./lib/pdf.js";
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -73,8 +74,8 @@ const selected = () => {
 const remember = () => chrome.storage.local.set({ costco: done });
 
 /** Resolves when the file is on disk, so a cancelled or failed save never counts as saved. */
-async function save(name, body) {
-  const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+async function save(name, body, type) {
+  const url = URL.createObjectURL(new Blob([body], { type }));
   try {
     const id = await chrome.downloads.download({ url, filename: `${FOLDER}/${name}`, conflictAction: "uniquify", saveAs: false });
     for (;;) {
@@ -156,7 +157,10 @@ $("save").addEventListener("click", () => run(async () => {
   for (const r of picked) {
     const others = new Set(Object.entries(done).filter(([id]) => id !== r.id).map(([, d]) => d.file));
     const file = folder ? await writeReceipt(folder, r, others) : fileName(r, others);
-    if (!folder) await save(file, fileBody(r));
+    if (!folder) {
+      await save(`${file}.pdf`, receiptPdf(r), "application/pdf");
+      await save(`${file}.json`, fileBody(r), "application/json");
+    }
     done[r.id] = { file };
     await remember();
   }

@@ -21,7 +21,9 @@ Unofficial, not affiliated with Costco. It uses the same undocumented requests a
 
 1. Sign in at costco.com and open Orders & Purchases.
 2. Click the extension's button, pick a start date, **Check for receipts**.
-3. **Save selected**. One JSON file per receipt ([format](docs/OUTPUT.md)).
+3. **Save selected**. Each receipt becomes two files: a PDF to print and a JSON file for processing ([format](docs/OUTPUT.md)).
+
+**The PDF** is drawn by the extension from Costco's receipt data, with the receipt number as a Code 128 barcode. It is not Costco's own document and doesn't look the same. Not yet tried at a returns desk.
 
 **Where files go:** `Downloads/Receipts`, or any folder you pick with **Choose folder** (Chrome and Edge), such as one your cloud drive syncs. Chrome may ask for permission again after a restart. An existing file is never overwritten. Firefox can't do this yet and always uses Downloads.
 
