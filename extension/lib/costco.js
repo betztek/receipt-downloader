@@ -139,3 +139,16 @@ export function normalize(raw) {
     })),
   };
 }
+
+/** Convert a list; a receipt that can't be read becomes a message with its date, never a silent gap. */
+export function normalizeAll(list) {
+  const receipts = [], unreadable = [];
+  for (const raw of list) {
+    try {
+      receipts.push(normalize(raw));
+    } catch (e) {
+      unreadable.push(`${String(raw?.transactionDateTime ?? "unknown date").slice(0, 10)}: ${e.message}`);
+    }
+  }
+  return { receipts, unreadable };
+}

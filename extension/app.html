@@ -10,8 +10,10 @@
   <form id="check">
     <label>From <input type="date" id="from" required></label>
     <button>Check for receipts</button>
+    <button type="button" id="older">Get older receipts</button>
     <button type="button" id="open">Open Costco orders page</button>
   </form>
+  <p>Saving to <strong id="where"></strong> <button id="pick" hidden>Choose folder</button></p>
   <p id="status" role="status">Sign in at costco.com in another tab, then check.</p>
   <div id="results" hidden>
     <table>

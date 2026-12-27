@@ -18,12 +18,15 @@ const ctx = await chromium.launchPersistentContext(profile, {
 });
 try {
   const requests = [];
+  let pending = null; // receipts for the next request only
   await ctx.route("https://www.costco.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Fake Costco</title>" }));
   await ctx.route("https://ecom-api.costco.com/**", (r) => {
     const cors = { "access-control-allow-origin": "https://www.costco.com", "access-control-allow-headers": "*" };
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
     requests.push(r.request());
-    return r.fulfill({ headers: cors, json: requests.length === 1 ? answer(sale(), refund()) : answer() });
+    const list = pending ?? (requests.length === 1 ? [sale(), refund()] : []);
+    pending = pending && [];
+    return r.fulfill({ headers: cors, json: answer(...list) });
   });
   const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
   const app = await ctx.newPage();
@@ -67,6 +70,39 @@ try {
   await app.reload(); // what was saved is remembered
   requests.length = 0;
   await check("2 receipts, 0 new");
+
+  // A chosen folder: the browser's private file system stands in for the picker, which a script can't click.
+  await app.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Chosen", { create: true }); });
+  await app.click("text=Choose folder");
+  await app.waitForFunction(() => document.getElementById("where").textContent === "Chosen");
+  await app.reload();
+  await app.waitForFunction(() => document.getElementById("where").textContent === "Chosen"); // remembered
+
+  // Older receipts: the same year comes back until everything in it is handled, then the year before.
+  const old = { ...sale(), transactionBarcode: "00000000000000000003" };
+  const older = async (list) => {
+    const before = requests.length;
+    pending = list;
+    await app.click("text=Get older receipts");
+    await app.waitForFunction(() => !document.getElementById("older").disabled);
+    const dates = requests.slice(before).map((q) => q.postDataJSON().variables);
+    assert.equal(dates.length, 4);
+    return dates[0].endDate;
+  };
+  const first = await older([old]);
+  assert.equal(await older([old]), first);
+  if (process.argv[2]) await app.screenshot({ path: process.argv[2] });
+  await app.click("text=Save selected");
+  await app.waitForFunction(() => document.getElementById("status").textContent === "Saved 1 to Chosen.");
+  const inFolder = await app.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("Chosen");
+    const out = {};
+    for await (const [name, h] of dir.entries()) out[name] = JSON.parse(await (await h.getFile()).text()).id;
+    return out;
+  });
+  assert.deepEqual(inFolder, { "2026-01-05 Costco Receipt 25.31 2.json": old.transactionBarcode });
+  assert.notEqual(await older([]), first);
+  assert.match(await status.textContent(), /as far back as Costco goes/);
   console.log("e2e ok:", names.join(" | "));
 } finally {
   await ctx.close();

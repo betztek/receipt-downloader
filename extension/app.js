@@ -1,4 +1,6 @@
+import { batch, next } from "./lib/backfill.js";
 import * as costco from "./lib/costco.js";
+import { canPick, loadFolder, rememberFolder, writeReceipt } from "./lib/folder.js";
 import { FOLDER, fileBody, fileName } from "./lib/output.js";
 
 const $ = (id) => document.getElementById(id);
@@ -6,6 +8,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // { [receipt id]: { file } }; file is null for "I already have this"
 let done = {};
 let found = [];
+let unreadable = [];
+let folder = null; // null = Downloads/Receipts
+let olderTo = null; // last day of the next batch of older receipts
+let openBatch = null; // the batch on screen; done once each of its receipts is saved or marked
+
+const today = () => new Date().toLocaleDateString("en-CA");
 
 const say = (msg, error = false) => {
   $("status").textContent = msg;
@@ -20,9 +28,10 @@ async function costcoTab() {
   return tab.id;
 }
 
-async function check(from, to) {
+async function check(from, to, pause = 500) {
   const tabId = await costcoTab();
   const byId = new Map();
+  const problems = [];
   for (const [start, end] of costco.windows(from, to)) {
     say(`Checking ${start} to ${end}…`);
     const [{ result }] = await chrome.scripting.executeScript({
@@ -30,10 +39,13 @@ async function check(from, to) {
     });
     if (result?.error === "signed-out") throw new Error("Costco says you're signed out. Open the orders page, sign in, then check again.");
     if (!result?.json) throw new Error(result?.error ?? "The Costco tab gave no answer. Reload it and try again.");
-    for (const r of costco.receiptsFrom(result.json).map(costco.normalize)) byId.set(r.id, r);
-    await sleep(500); // one request at a time, unhurried
+    const answer = costco.normalizeAll(costco.receiptsFrom(result.json));
+    for (const r of answer.receipts) byId.set(r.id, r);
+    problems.push(...answer.unreadable);
+    await sleep(pause); // one request at a time, unhurried
   }
-  return [...byId.values()].sort((a, b) => b.date.localeCompare(a.date));
+  found = [...byId.values()].sort((a, b) => b.date.localeCompare(a.date));
+  unreadable = problems;
 }
 
 function render() {
@@ -76,6 +88,22 @@ async function save(name, body) {
   }
 }
 
+/** Move on to the next older year only when nothing in this one is left to save. */
+async function closeBatch() {
+  if (!openBatch || unreadable.length || found.some((r) => !done[r.id])) return;
+  olderTo = next(openBatch);
+  openBatch = null;
+  await chrome.storage.local.set({ olderTo });
+}
+
+function report(prefix = "") {
+  const count = `${prefix}${found.length} receipts, ${found.filter((r) => !done[r.id]).length} new.`;
+  if (unreadable.length) say(`${count} ${unreadable.length} could not be read and won't be saved: ${unreadable.join("; ")}`, true);
+  else say(count);
+}
+
+const showFolder = () => ($("where").textContent = folder ? folder.name : `Downloads/${FOLDER}`);
+
 /** Run one action at a time and show its error. */
 async function run(action) {
   const buttons = document.querySelectorAll("button");
@@ -94,33 +122,63 @@ $("check").addEventListener("submit", (e) => {
   e.preventDefault();
   run(async () => {
     const from = $("from").value;
-    found = await check(from, new Date().toLocaleDateString("en-CA"));
+    openBatch = null;
+    await check(from, today());
     await chrome.storage.local.set({ from });
-    say(`${found.length} receipts, ${found.filter((r) => !done[r.id]).length} new.`);
+    report();
   });
 });
+$("older").addEventListener("click", () => run(async () => {
+  const b = batch(olderTo, today());
+  openBatch = null;
+  await check(b.from, b.to, 3000);
+  openBatch = b;
+  report(`${b.from} to ${b.to}: `);
+  if (!found.length && !unreadable.length) say(`No receipts from ${b.from} to ${b.to}. This may be as far back as Costco goes; click again to look a year further.`);
+  await closeBatch();
+}));
+$("pick").addEventListener("click", () => run(async () => {
+  try {
+    folder = await showDirectoryPicker({ id: "receipts", mode: "readwrite" });
+  } catch (e) {
+    if (e.name === "AbortError") return; // closed without choosing
+    throw e;
+  }
+  await rememberFolder(folder);
+  showFolder();
+}));
 $("open").addEventListener("click", () => chrome.tabs.create({ url: costco.ORDERS_PAGE }));
 $("all").addEventListener("change", (e) => $("rows").querySelectorAll("input").forEach((b) => (b.checked = e.target.checked)));
 $("save").addEventListener("click", () => run(async () => {
   const picked = selected();
+  // Chrome may ask again after a restart. It must come first, while the click still counts.
+  if (folder && (await folder.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(`No permission to write to ${folder.name}. Nothing was saved.`);
   for (const r of picked) {
-    const others = Object.entries(done).filter(([id]) => id !== r.id).map(([, d]) => d.file);
-    const file = fileName(r, new Set(others));
-    await save(file, fileBody(r));
+    const others = new Set(Object.entries(done).filter(([id]) => id !== r.id).map(([, d]) => d.file));
+    const file = folder ? await writeReceipt(folder, r, others) : fileName(r, others);
+    if (!folder) await save(file, fileBody(r));
     done[r.id] = { file };
     await remember();
   }
-  say(`Saved ${picked.length} to Downloads/${FOLDER}.`);
+  await closeBatch();
+  say(`Saved ${picked.length} to ${$("where").textContent}.`);
 }));
 $("have").addEventListener("click", () => run(async () => {
   for (const r of selected()) done[r.id] ??= { file: null };
   await remember();
+  await closeBatch();
 }));
 $("forget").addEventListener("click", () => run(async () => {
   for (const r of selected()) delete done[r.id];
   await remember();
 }));
 
-const stored = await chrome.storage.local.get(["costco", "from"]);
+const stored = await chrome.storage.local.get(["costco", "from", "olderTo"]);
 done = stored.costco ?? {};
 $("from").value = stored.from ?? new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA");
+olderTo = stored.olderTo ?? null;
+if (canPick()) {
+  $("pick").hidden = false;
+  folder = await loadFolder();
+}
+showFolder();

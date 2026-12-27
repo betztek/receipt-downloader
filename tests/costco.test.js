@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apiDate, normalize, receiptsFrom, receiptsRequest, windows } from "../extension/lib/costco.js";
+import { apiDate, normalize, normalizeAll, receiptsFrom, receiptsRequest, windows } from "../extension/lib/costco.js";
 import { answer, refund, sale } from "./synthetic.js";
 
 test("windows cover every day once, across a daylight-saving change and a leap day", () => {
@@ -38,4 +38,10 @@ test("an unexpected answer is an error, not an empty list", () => {
   assert.throws(() => receiptsFrom({ data: {} }), /changed/);
   assert.throws(() => receiptsFrom({ errors: [{ message: "nope" }], data: null }), /nope/);
   assert.deepEqual(receiptsFrom(answer()), []);
+});
+test("one unreadable receipt is reported with its date and doesn't hide the others", () => {
+  const r = normalizeAll([sale(), { ...refund(), total: null }]);
+  assert.equal(r.receipts.length, 1);
+  assert.equal(r.unreadable.length, 1);
+  assert.match(r.unreadable[0], /2026-01-05.*total/);
 });

@@ -1,6 +1,6 @@
 # Output
 
-One file per receipt, in `Downloads/Receipts/`. This is the contract for whatever reads the files.
+One file per receipt, in `Downloads/Receipts/` or the folder the user picked. This is the contract for whatever reads the files.
 
 **Name:** `YYYY-MM-DD Merchant Receipt 123.45.json`, or `Refund` for a negative total. Letters, digits, spaces, `-` and `.` only. A second receipt with the same name gets ` 2`.
 

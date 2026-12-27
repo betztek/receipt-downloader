@@ -21,7 +21,11 @@ Unofficial, not affiliated with Costco. It uses the same undocumented requests a
 
 1. Sign in at costco.com and open Orders & Purchases.
 2. Click the extension's button, pick a start date, **Check for receipts**.
-3. **Save selected**. Files go to `Downloads/Receipts`, one JSON file per receipt ([format](docs/OUTPUT.md)).
+3. **Save selected**. One JSON file per receipt ([format](docs/OUTPUT.md)).
+
+**Where files go:** `Downloads/Receipts`, or any folder you pick with **Choose folder** (Chrome and Edge), such as one your cloud drive syncs. Chrome may ask for permission again after a restart. An existing file is never overwritten. Firefox can't do this yet and always uses Downloads.
+
+**Older receipts:** each click on **Get older receipts** fetches about one year, in four requests a few seconds apart. The next click goes a year further back once every receipt on screen is saved or marked as already had.
 
 First time: select receipts you already have elsewhere and click **I already have these**.
 
