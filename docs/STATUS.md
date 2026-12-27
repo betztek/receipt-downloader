@@ -18,7 +18,7 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 - [ ] First live run on Windows: README → Install and Use. Report the status line and the State column, no receipt details in this repo.
 - [ ] Scan the barcode of a printed PDF and of the same receipt on Costco's page with a phone scanner app: same number? (Do this before relying on the PDF for a return.)
-- [ ] Recon: run the prompt in `docs/recon/costco.md` with Claude in Chrome and paste the answer in chat.
+- [ ] Recon: run the prompt in `docs/recon/costco.md` with Claude in Chrome; paste the answer and attach `costco-capture.json` in the private chat (real data is fine there, never here; owner, 2026-12-27).
 
 ## Decided
 

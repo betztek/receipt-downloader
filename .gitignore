@@ -5,3 +5,5 @@ dist/
 # Real receipts never belong in this public repo
 /Receipts/
 /private/
+
+costco-capture*.json
