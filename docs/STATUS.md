@@ -11,6 +11,7 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 - [ ] Fix what the first live run shows; replace "assumed" with "verified" in `docs/recon/costco.md`.
 - [ ] Online orders, once the recon answers are in.
 - [ ] Firefox: the manifest is prepared, nothing tested. A permanent install needs signing by Mozilla.
+- [ ] Firefox for Android (owner asked, 2026-12-29), after the desktop version works on the real site. The `downloads` API is gone there (MDN compatibility data 8.1.14: removed in 79) and there is no folder picker, so saving needs another way: a download link with one zip per batch, or an upload to the user's cloud drive. A link gives no sign that the save finished, so the user would have to confirm it. Needs a build signed by Mozilla and a phone to test on.
 - [ ] PDF: add what a printed receipt still lacks (city, member number, register), once recon says which fields hold it.
 - [ ] Icons.
 
