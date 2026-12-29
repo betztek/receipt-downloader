@@ -1,10 +1,16 @@
 # Status
 
-Updated: 2026-12-27
+Updated: 2026-12-29
 
 ## Now
 
 Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works in Chromium against a fake Costco (`npm run e2e`). Not yet run on the real site.
+
+## Next session
+
+1. Waiting on the owner's live run and the recon answer (Owner). Start from those: check the parser against the real answers, privately, before any new feature.
+2. Then online orders. If the phone turns out to be the owner's main device, Android goes first (asked 2026-12-29, not answered).
+3. Open questions: keep gas receipts? A second Costco login in the household?
 
 ## Next
 
@@ -25,11 +31,15 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 - Old receipts as far back as the store goes, in small batches to avoid account trouble (owner, 2026-12-27).
 - The user picks the save location (owner, 2026-12-27). Firefox lacks the picker ([bug 1909237](https://bugzilla.mozilla.org/show_bug.cgi?id=1909237)): Downloads there.
-
 - Each receipt also as a printable PDF with its barcode, for returns and claims; JSON stays for processing (owner, 2026-12-27).
-
 - The From date sets itself (owner, 2026-12-29); rule in `extension/lib/checks.js`.
+
+## Dead ends
+
+- HAR export for recon: Costco's token sits in a custom header that Chrome's sanitized export may keep. The capture script in `docs/recon/costco.md` replaces it.
+- `launchWebAuthFlow` for a cloud-drive sign-in on Android: not available there (MDN compatibility data 8.1.14).
 
 ## Done (recent)
 
-- 2026-12-27 First version, tests, CI.
+- 2026-12-29 Automatic From date.
+- 2026-12-27 First version, tests, CI; chosen folder, older receipts, PDF with barcode.
