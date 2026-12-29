@@ -1,4 +1,5 @@
 import { batch, next } from "./lib/backfill.js";
+import { afterCheck, startDate } from "./lib/checks.js";
 import * as costco from "./lib/costco.js";
 import { canPick, loadFolder, rememberFolder, writeReceipt } from "./lib/folder.js";
 import { FOLDER, fileBody, fileName } from "./lib/output.js";
@@ -10,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let done = {};
 let found = [];
 let unreadable = [];
+let checks = { last: null, open: {} }; // decides the From date (lib/checks.js)
 let folder = null; // null = Downloads/Receipts
 let olderTo = null; // last day of the next batch of older receipts
 let openBatch = null; // the batch on screen; done once each of its receipts is saved or marked
@@ -71,7 +73,12 @@ const selected = () => {
   const ids = new Set([...$("rows").querySelectorAll("input:checked")].map((b) => b.value));
   return found.filter((r) => ids.has(r.id));
 };
-const remember = () => chrome.storage.local.set({ costco: done });
+const showFrom = () => ($("from").value = startDate(checks, today()));
+async function remember() {
+  for (const id of Object.keys(done)) delete checks.open[id];
+  await chrome.storage.local.set({ costco: done, checks });
+  showFrom();
+}
 
 /** Resolves when the file is on disk, so a cancelled or failed save never counts as saved. */
 async function save(name, body, type) {
@@ -124,8 +131,13 @@ $("check").addEventListener("submit", (e) => {
   run(async () => {
     const from = $("from").value;
     openBatch = null;
-    await check(from, today());
-    await chrome.storage.local.set({ from });
+    const to = today();
+    await check(from, to);
+    const open = Object.fromEntries(found.filter((r) => !done[r.id]).map((r) => [r.id, r.date]));
+    // An unreadable receipt holds the date back too; without a readable date, the whole period does.
+    unreadable.forEach((u, i) => (open[`unreadable ${from} ${i}`] = /^\d{4}-\d{2}-\d{2}/.exec(u)?.[0] ?? from));
+    checks = afterCheck(checks, { from, today: to, open });
+    await remember();
     report();
   });
 });
@@ -173,13 +185,17 @@ $("have").addEventListener("click", () => run(async () => {
   await closeBatch();
 }));
 $("forget").addEventListener("click", () => run(async () => {
-  for (const r of selected()) delete done[r.id];
+  for (const r of selected()) {
+    delete done[r.id];
+    checks.open[r.id] = r.date;
+  }
   await remember();
 }));
 
-const stored = await chrome.storage.local.get(["costco", "from", "olderTo"]);
+const stored = await chrome.storage.local.get(["costco", "checks", "olderTo"]);
 done = stored.costco ?? {};
-$("from").value = stored.from ?? new Date(Date.now() - 90 * 864e5).toLocaleDateString("en-CA");
+checks = stored.checks ?? checks;
+showFrom();
 olderTo = stored.olderTo ?? null;
 if (canPick()) {
   $("pick").hidden = false;

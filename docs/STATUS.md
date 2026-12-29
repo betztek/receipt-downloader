@@ -28,6 +28,8 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 - Each receipt also as a printable PDF with its barcode, for returns and claims; JSON stays for processing (owner, 2026-12-27).
 
+- The From date sets itself (owner, 2026-12-29); rule in `extension/lib/checks.js`.
+
 ## Done (recent)
 
 - 2026-12-27 First version, tests, CI.

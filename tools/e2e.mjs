@@ -50,6 +50,8 @@ try {
   assert.equal(requests[0].headers()["costco-x-authorization"], "Bearer fake-token");
   assert.doesNotMatch(await app.content(), /fake-token/);
 
+  assert.equal(await app.inputValue("#from"), "2026-01-05"); // held back by the unsaved receipts
+
   // Playwright renames downloads on disk, so check the names the extension asks the browser for.
   await app.evaluate(() => {
     const real = chrome.downloads.download.bind(chrome.downloads);
@@ -59,6 +61,8 @@ try {
   await app.click("text=Save selected");
   await app.waitForFunction(() => /^Saved|failed/.test(document.getElementById("status").textContent));
   assert.equal(await status.textContent(), "Saved 2 to Downloads/Receipts.");
+  const monthAgo = await app.evaluate(() => new Date(Date.parse(new Date().toLocaleDateString("en-CA")) - 30 * 864e5).toISOString().slice(0, 10));
+  assert.equal(await app.inputValue("#from"), monthAgo); // all saved
   const names = await app.evaluate(() => window.asked);
   assert.deepEqual(names.sort(), ["Receipt 25.31", "Refund 9.99"].flatMap((n) => [`Receipts/2026-01-05 Costco ${n}.json`, `Receipts/2026-01-05 Costco ${n}.pdf`]));
   if (process.argv[2]) await app.screenshot({ path: process.argv[2] });
@@ -70,6 +74,7 @@ try {
   assert.deepEqual(bodies.map((b) => b.total).sort(), [-9.99, 25.31]);
 
   await app.reload(); // what was saved is remembered
+  await app.waitForFunction((d) => document.getElementById("from").value === d, monthAgo);
   requests.length = 0;
   await check("2 receipts, 0 new");
 
