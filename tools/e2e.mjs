@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { answer, refund, sale } from "../tests/synthetic.js";
+import { answer, order, orderAnswer, orderPage, refund, sale } from "../tests/synthetic.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ext = path.resolve(import.meta.dirname, "../extension");
@@ -18,6 +18,8 @@ const ctx = await chromium.launchPersistentContext(profile, {
 });
 try {
   const requests = [];
+  const orderRequests = [], detailRequests = [];
+  let placed = []; // online orders; the fake sends one per page
   let pending = null; // receipts for the next request only
   await ctx.route("https://*.costco.com/**", async (r) => {
     if (r.request().url().includes("slow")) await new Promise((ok) => setTimeout(ok, 1500));
@@ -27,6 +29,15 @@ try {
   await ctx.route("https://ecom-api.costco.com/**", (r) => {
     const cors = { "access-control-allow-origin": "https://www.costco.com", "access-control-allow-headers": "*" };
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    const { query, variables } = r.request().postDataJSON();
+    if (query.includes("getOnlineOrders")) {
+      orderRequests.push(variables);
+      return r.fulfill({ headers: cors, json: orderPage(placed.slice(variables.pageNumber - 1, variables.pageNumber), { page: variables.pageNumber, total: placed.length }) });
+    }
+    if (query.includes("getOrderDetails")) {
+      detailRequests.push(variables.orderNumbers);
+      return r.fulfill({ headers: cors, json: orderAnswer(placed.find((o) => o.orderNumber === variables.orderNumbers[0])) });
+    }
     requests.push(r.request());
     const list = pending ?? (requests.length === 1 ? [sale(), refund()] : []);
     pending = pending && [];
@@ -119,6 +130,25 @@ try {
   await app.click("text=Go on without");
   await say("Went on without 1");
   assert.ok(!(await app.isVisible("#skip")));
+
+  // Online orders: every page is read, one that hasn't shipped isn't ticked, details are fetched only for what is saved.
+  placed = [order(), { ...order(), orderNumber: "9000000002", status: "Processing" }, { ...order(), orderNumber: "9000000003", shipToAddress: [] },
+    { ...order(), orderNumber: "9000000004", orderTotal: 65 }, { ...order(), orderNumber: "9000000005", orderTotal: null }];
+  await check("4 receipts, 3 new. 1 not final yet", []);
+  assert.match(await status.textContent(), /1 could not be read.*order 9000000005/);
+  assert.deepEqual([...new Set(orderRequests.slice(-5).map((v) => v.pageNumber))], [1, 2, 3, 4, 5]);
+  assert.equal(detailRequests.length, 0);
+  await app.click("text=Save selected");
+  await say("Saved 2 to Downloads/Receipts. 1 not saved: order 9000000003");
+  assert.match(await status.textContent(), /don't add up to the total: order 9000000004/);
+  assert.deepEqual(detailRequests.flat().sort(), ["9000000001", "9000000003", "9000000004"]);
+  if (process.argv[2]) await app.screenshot({ path: process.argv[2].replace(".png", "-orders.png") });
+  assert.equal(await app.inputValue("#from"), "2026-01-05"); // held back by the two that aren't saved
+  await app.check("#all");
+  assert.equal(await app.isChecked('#rows input[value="9000000002"]'), false); // not final: only on its own
+  await app.check('#rows input[value="9000000002"]');
+  await app.click("text=I already have these");
+  placed = [];
 
   // A second tab of the extension waits for the first.
   const second = await ctx.newPage();

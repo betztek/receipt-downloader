@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Receipt Downloader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Save your own store receipts as files. Costco warehouse receipts first. Unofficial; nothing leaves your computer.",
   "homepage_url": "https://github.com/betztek/receipt-downloader",
   "minimum_chrome_version": "121",

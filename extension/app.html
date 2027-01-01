@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="app.css">
 <h1>Receipt Downloader</h1>
 <section>
-  <h2>Costco warehouse receipts</h2>
+  <h2>Costco receipts and online orders</h2>
   <form id="check">
     <label title="Set automatically so nothing is missed. You can change it for one check.">From <input type="date" id="from" required></label>
     <button>Check for receipts</button>
@@ -18,7 +18,7 @@
   <p><button id="skip" hidden>Go on without the unreadable ones</button></p>
   <div id="results" hidden>
     <table>
-      <thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Warehouse</th><th class="n">Total</th><th>State</th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Where</th><th class="n">Total</th><th>State</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <p>

@@ -1,6 +1,7 @@
 import { batch, next } from "./lib/backfill.js";
-import { afterCheck, startDate } from "./lib/checks.js";
+import { afterCheck, restart, startDate } from "./lib/checks.js";
 import * as costco from "./lib/costco.js";
+import * as orders from "./lib/costco-orders.js";
 import { downloadReceipt } from "./lib/downloads.js";
 import { canPick, loadFolder, rememberFolder, writeReceipt } from "./lib/folder.js";
 import { FOLDER } from "./lib/output.js";
@@ -89,9 +90,17 @@ async function check(from, to, pause = 500) {
     for (const r of answer.receipts) byId.set(r.id, r);
     problems.push(...answer.unreadable);
     await sleep(pause); // one request at a time, unhurried
+    say(`Checking ${start} to ${end}, online orders…`);
+    const online = await orders.allOrders(async (page) => {
+      if (page > 1) await sleep(pause);
+      return ask(orders.ordersRequest(start, end, page));
+    });
+    for (const r of online.found) byId.set(r.id, r);
+    problems.push(...online.unreadable);
+    await sleep(pause);
   }
   found = [...byId.values()].sort((a, b) => b.date.localeCompare(a.date));
-  unreadable = problems;
+  unreadable = [...new Set(problems)]; // periods share a day
 }
 
 function render() {
@@ -99,9 +108,9 @@ function render() {
   $("results").hidden = !found.length;
   $("rows").replaceChildren(...found.map((r) => {
     const tr = document.createElement("tr");
-    const box = Object.assign(document.createElement("input"), { type: "checkbox", value: r.id, checked: !done[r.id] });
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", value: r.id, checked: !done[r.id] && !r.waiting });
     box.setAttribute("aria-label", `Select ${r.date} ${r.total.toFixed(2)}`);
-    const state = !done[r.id] ? "New" : done[r.id].file ? "Saved" : "Already have";
+    const state = !done[r.id] ? (r.waiting ? `Not final yet: ${r.waiting}` : "New") : done[r.id].file ? "Saved" : "Already have";
     const cells = [box, r.date, r.location, r.total.toFixed(2), r.items_check === "mismatch" ? `${state}, items don't add up` : state];
     tr.append(...cells.map((c, i) => {
       const td = document.createElement("td");
@@ -134,7 +143,8 @@ async function closeBatch() {
 
 const notSaved = () => `${unreadable.length} could not be read and won't be saved: ${unreadable.join("; ")}`;
 function report(prefix = "") {
-  const count = `${prefix}${found.length} receipts, ${found.filter((r) => !done[r.id]).length} new.`;
+  const open = found.filter((r) => !done[r.id]), waiting = open.filter((r) => r.waiting).length;
+  const count = `${prefix}${found.length} receipts, ${open.length - waiting} new.${waiting ? ` ${waiting} not final yet: Costco can still change those.` : ""}`;
   if (unreadable.length) say(`${count} ${notSaved()}`, true);
   else say(count);
 }
@@ -190,21 +200,43 @@ $("pick").addEventListener("click", () => run(async () => {
   showFolder();
 }));
 $("open").addEventListener("click", () => chrome.tabs.create({ url: costco.ORDERS_PAGE }));
-$("all").addEventListener("change", (e) => $("rows").querySelectorAll("input").forEach((b) => (b.checked = e.target.checked)));
+$("all").addEventListener("change", (e) => $("rows").querySelectorAll("input").forEach((b) => {
+  // An order that can still change is only saved when ticked on its own.
+  b.checked = e.target.checked && !found.find((r) => r.id === b.value)?.waiting;
+}));
 $("save").addEventListener("click", () => run(async () => {
   const picked = selected();
   // Chrome may ask again after a restart. It must come first, while the click still counts.
   if (folder && (await folder.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(`No permission to write to ${folder.name}. Nothing was saved.`);
-  for (const r of picked) {
+  const failed = [], odd = [];
+  let saved = 0;
+  const result = () => `Saved ${saved} to ${$("where").textContent}.${failed.length ? ` ${failed.length} not saved: ${failed.join("; ")}.` : ""}${odd.length ? ` Items don't add up to the total: ${odd.join("; ")}.` : ""}`;
+  for (const row of picked) {
+    let r = row;
+    if (row.online) {
+      say(`Getting order ${row.id}…`);
+      const json = await ask(orders.detailsRequest(row.id)).catch((e) => {
+        throw new Error(`${result()} Stopped at order ${row.id}: ${e.message}`);
+      });
+      await sleep(500);
+      try {
+        r = orders.normalizeOrder(orders.detailsFrom(json, row.id));
+        if (r.total !== row.total) throw new Error("its total differs from Costco's list");
+      } catch (e) {
+        failed.push(`order ${row.id} of ${row.date}: ${e.message}`); // stays New, and keeps the From date back
+        continue;
+      }
+      row.items_check = r.items_check;
+      if (r.items_check === "mismatch") odd.push(`order ${row.id} of ${row.date}`);
+    }
     const others = new Set(Object.entries(done).filter(([id]) => id !== r.id).map(([, d]) => d.file));
     const file = folder ? await writeReceipt(folder, r, others) : await downloadReceipt(chrome.downloads, r, others);
     done[r.id] = { file };
+    saved++;
     await remember();
   }
   await closeBatch();
-  const saved = `Saved ${picked.length} to ${$("where").textContent}.`;
-  if (unreadable.length) say(`${saved} ${notSaved()}`, true);
-  else say(saved);
+  say(unreadable.length ? `${result()} ${notSaved()}` : result(), failed.length + odd.length + unreadable.length > 0);
 }));
 $("have").addEventListener("click", () => run(async () => {
   for (const r of selected()) done[r.id] ??= { file: null };
@@ -243,7 +275,12 @@ await new Promise((ok) => {
 });
 say(start);
 
-const stored = await chrome.storage.local.get(["costco", "checks", "olderTo"]);
+const stored = await chrome.storage.local.get(["costco", "checks", "olderTo", "version"]);
+if (stored.version !== 2) {
+  // Checks made before online orders existed didn't cover them: look at those periods again. Saved receipts stay known.
+  Object.assign(stored, { version: 2, checks: restart(stored.checks ?? checks, today()), olderTo: null });
+  await chrome.storage.local.set({ version: 2, checks: stored.checks, olderTo: null });
+}
 done = stored.costco ?? {};
 checks = stored.checks ?? checks;
 showFrom();

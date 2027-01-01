@@ -38,7 +38,7 @@
 - `idToken` in localStorage lasts 15 minutes; the page renews it silently on the next click (verified). That loading the orders page renews it is assumed.
 - `azure_token` can be long expired: don't use it.
 
-## Online orders (not built yet; verified unless marked)
+## Online orders (verified unless marked; the plugin's own requests are not live-tested yet)
 
 - `getOnlineOrders`: dates `YYYY-M-DD`, `warehouseNumber` `847`, paged by the server (`pageNumber`, `pageSize`, `totalNumberOfRecords`; page 2 not tested); the answer is a list. `getOrderDetails(orderNumbers)`.
 - Ship-to is `shipToAddress[]`; the name and address at the top level are billing. Ship to warehouse: first name `Warehouse #:`, last name the number, while `isShipToWarehouse` is false.
@@ -46,7 +46,12 @@
 - `merchandiseTotal` − `discountAmount` + `shippingAndHandling` + `uSTaxTotal1` = `orderTotal`.
 - `orderPayment[]` also holds coupons, with the coupon code in `cardNumber`: never save that as a card number, and don't count it as money paid. No charge per parcel. Discount per item only on the Print Invoice page (`/OrderDetailPrintView?orderId=`).
 - Fees are lines with `isFeeItem`. `Shipped` can be the final status (gift cards, tires).
-- Return barcode: GS1 DataBar Expanded, `(98)21` + the order number padded to 18 digits.
+- A coupon's code usually ends in the item number it is for (4 of 7 seen; the other 3 fit no item). Assumed from that pattern; a code that fits no item or several counts for the whole order.
+- Statuses seen: `Delivered` and `Shipped` only, on 29 orders and all their lines. What an unshipped, cancelled or returned one says: unknown, so anything else is "not final yet".
+- Electronic delivery: seen as `shippingType` in the list. That the details say the same in `orderedShipMethodDescription` is assumed.
+- Assumed: store credit (`shopCardAppliedAmount` and such) is missing from `orderPayment`, or in it; both are handled. Surcharges are part of `orderTotal`.
+- The details answer is one object for one order number.
+- Return barcode: GS1 DataBar Expanded, `(98)21` + the order number padded to 18 digits. Verified bar for bar on 3 orders.
 - Online orders returned in a warehouse show up as warehouse receipts, payment `RTC Ecom Purchase`.
 
 ## Prompt for Claude in Chrome

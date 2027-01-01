@@ -17,3 +17,9 @@ export function afterCheck(state, { from, today, open }) {
   const gap = state.last && from > startDate({ last: state.last, open: {} }, today);
   return { last: gap ? state.last : today, open: { ...Object.fromEntries(older), ...open } };
 }
+
+/** State for when checks start to cover a new kind of receipt: 90 days back, or from where the next check would have started if that is earlier. */
+export function restart({ last, open }, today) {
+  const from = earliest([back(today, 90), startDate({ last, open: {} }, today)]);
+  return { last: back(from, -30), open };
+}
