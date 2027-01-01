@@ -1,6 +1,8 @@
 // Costco: requests and conversion to the common receipt format (docs/OUTPUT.md).
 // Which parts of Costco's API are verified and which are assumed: docs/recon/costco.md.
 
+import { printRows } from "./costco-print.js";
+
 export const SITE = "https://www.costco.com/*";
 export const ORDERS_PAGE = "https://www.costco.com/myaccount/#/app/4900eb1f-0c10-4bd9-99c3-c59e6c1ecebf/ordersandpurchases";
 
@@ -8,16 +10,17 @@ const API = "https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql";
 // Costco's own web app id, the same for every visitor.
 const CLIENT_IDENTIFIER = "481b1aec-aa3b-454b-b81b-48187e28f205";
 
-// Ask only for fields that end up in the file. The membership number is left out on purpose.
+// Ask only for fields that end up in a file. The membership number is printed on the PDF, never put in the JSON.
 const RECEIPTS_QUERY = `query receiptsWithCounts($startDate: String!, $endDate: String!, $documentType: String!, $documentSubType: String!) {
   receiptsWithCounts(startDate: $startDate, endDate: $endDate, documentType: $documentType, documentSubType: $documentSubType) {
     receipts {
       warehouseName warehouseNumber registerNumber transactionNumber operatorNumber
       warehouseAddress1 warehouseCity warehouseState warehousePostalCode
       documentType transactionType transactionDateTime transactionBarcode
-      total subTotal taxes totalItemCount instantSavings
+      total subTotal taxes totalItemCount instantSavings membershipNumber invoiceNumber
       itemArray { itemNumber itemDescription01 itemDescription02 itemIdentifier unit amount taxFlag itemUnitPriceAmount fuelUnitQuantity fuelUomCode fuelGradeDescription }
-      tenderArray { tenderTypeName tenderDescription amountTender displayAccountNumber }
+      tenderArray { tenderTypeName tenderDescription amountTender displayAccountNumber tenderAuthorizationCode tenderAcctTxnNumber tenderEntryMethodDescription }
+      subTaxes { aTaxLegend aTaxAmount bTaxLegend bTaxAmount cTaxLegend cTaxAmount dTaxLegend dTaxAmount }
     }
   }
 }`.replace(/\s+/g, " ");
@@ -136,6 +139,8 @@ export function normalize(raw) {
   });
   if (!items.length && (total || raw.totalItemCount)) throw new Error("Costco sent this receipt without its items");
   const sum = items.reduce((s, i) => s + cents(i.amount), 0);
+  // Costco's page shows no barcode on gas receipts.
+  const barcode = isGas || !/^\d+$/.test(id) ? null : { type: "interleaved2of5", text: id.length % 2 ? `0${id}` : id };
   return {
     schema: "receipt-downloader/1",
     store: "costco",
@@ -148,8 +153,7 @@ export function normalize(raw) {
     address: [raw.warehouseAddress1, raw.warehouseCity, text(raw.warehouseState, raw.warehousePostalCode)].map((s) => text(s)).filter(Boolean).join(", "),
     // Printed on the receipt: warehouse, register, transaction, operator.
     store_reference: text(raw.warehouseNumber, raw.registerNumber, raw.transactionNumber, raw.operatorNumber),
-    // Costco's page shows no barcode on gas receipts.
-    barcode: isGas || !/^\d+$/.test(id) ? null : { type: "interleaved2of5", text: id.length % 2 ? `0${id}` : id },
+    barcode,
     store_type: text(raw.documentType, raw.transactionType),
     subtotal: raw.subTotal == null ? null : amount(raw.subTotal, "subTotal"),
     tax,
@@ -163,6 +167,7 @@ export function normalize(raw) {
       amount: amount(t.amountTender, "payment amount"),
       card_last4: /(\d{4})\s*$/.exec(text(t.displayAccountNumber))?.[1] ?? null,
     })),
+    print: printRows(raw, barcode), // for the PDF only
   };
 }
 

@@ -8,7 +8,8 @@ export const sale = () => ({
   warehouseAddress1: "1 EXAMPLE RD", warehouseCity: "EXAMPLE TOWN", warehouseState: "ZZ", warehousePostalCode: "00000",
   documentType: "WarehouseReceiptDetail", transactionType: "Sales",
   transactionDateTime: "2026-01-05T23:30:00", transactionBarcode: "00000000000000000000001",
-  total: 25.31, subTotal: 24.99, taxes: 0.32, totalItemCount: 3, instantSavings: 5,
+  total: 25.31, subTotal: 24.99, taxes: 0.32, totalItemCount: 3, instantSavings: 5, membershipNumber: "999000111222", invoiceNumber: null,
+  subTaxes: { aTaxLegend: "A", aTaxAmount: 0.32 },
   itemArray: [
     item("1000001", "EXAMPLE SOAP", 1, 9.99, { itemDescription02: "6 CT ", taxFlag: "Y" }),
     item("1000002", "EXAMPLE NUTS", 2, 20),
@@ -25,9 +26,9 @@ export const refund = () => ({
 });
 export const gas = () => ({
   ...sale(), documentType: "FuelReceipts", transactionBarcode: "00000000000000000000004",
-  total: 25.5, subTotal: 25.5, taxes: 0, totalItemCount: 1, instantSavings: 0,
+  total: 25.5, subTotal: 25.5, taxes: 0, totalItemCount: 1, instantSavings: 0, invoiceNumber: 7777, subTaxes: null,
   itemArray: [item("800001", "REGULAR", 1, 25.5, { itemIdentifier: null, taxFlag: null, itemUnitPriceAmount: 2.999, fuelUnitQuantity: 8.5, fuelUomCode: "GAL", fuelGradeDescription: "Regular" })],
-  tenderArray: [{ tenderTypeName: "VI Acct #", tenderDescription: null, amountTender: 25.5, displayAccountNumber: "0042" }],
+  tenderArray: [{ tenderTypeName: "VI Acct #", tenderDescription: null, amountTender: 25.5, displayAccountNumber: "0042", tenderAuthorizationCode: "00000Z", tenderAcctTxnNumber: "800000007777", tenderEntryMethodDescription: "Contactless" }],
 });
 /** A rebate paid out as cash: no items, total 0. */
 export const rebate = () => ({

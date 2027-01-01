@@ -13,4 +13,5 @@ export function fileName(receipt, taken = new Set()) {
   return name;
 }
 
-export const fileBody = (receipt) => `${JSON.stringify(receipt, null, 2)}\n`;
+/** The JSON file: everything except the print rows, which hold the membership number. */
+export const fileBody = ({ print, ...data }) => `${JSON.stringify(data, null, 2)}\n`;

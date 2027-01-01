@@ -22,6 +22,16 @@
 | The page offers ranges back to 2024-11-01. What the API returns before that | Unknown |
 | Car wash receipts | Not seen |
 
+## Printed receipt
+
+`lib/costco-print.js` follows the page line by line; compared word for word with 7 recorded pages (sale, refund, return, rebate, split payment, gas).
+
+- Fixed text on the page whatever the payment: `CHIP read`, `P7`. The time at the bottom is a 12-hour clock without AM/PM.
+- `REFUND` shows only when `transactionType` is `Refund`; refunds labeled `Sales` say `PURCHASE`.
+- `RTC…` payments are listed only on a `Refund`, below the line. A negative cash payment is repeated as `Change`.
+- `2 @ 29.99` comes before its item, only for a quantity above 1. Only `itemDescription01` is shown.
+- Assumed: tax lines B, C and D look like A; receipts with a quantity above 1 and a negative amount.
+
 ## Sign-in
 
 - `idToken` in localStorage lasts 15 minutes; the page renews it silently on the next click (verified). That loading the orders page renews it is assumed.

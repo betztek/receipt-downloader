@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { apiDate, normalize, normalizeAll, receiptsFrom, receiptsRequest, windows } from "../extension/lib/costco.js";
+import { fileBody } from "../extension/lib/output.js";
 import { answer, gas, rebate, refund, sale } from "./synthetic.js";
 
 test("windows cover every day once, across a daylight-saving change and a leap day", () => {
@@ -13,7 +14,6 @@ test("windows cover every day once, across a daylight-saving change and a leap d
 });
 test("a one-day range is one window", () => assert.deepEqual(windows("2026-01-05", "2026-01-05"), [["2026-01-05", "2026-01-05"]]));
 test("dates go out as M/DD/YYYY", () => assert.equal(apiDate("2026-01-05"), "1/05/2026"));
-test("the request never asks for the membership number", () => assert.doesNotMatch(receiptsRequest("2026-01-01", "2026-01-31").body, /member/i));
 
 test("a sale keeps its local date, discount line, card and total", () => {
   const r = normalize(sale());
@@ -54,7 +54,11 @@ test("items that don't add up are flagged, not corrected", () => {
   assert.equal(r.items_check, "mismatch");
   assert.equal(r.total, 25.32);
 });
-test("fields we didn't ask for don't reach the file", () => assert.doesNotMatch(JSON.stringify(normalize({ ...sale(), membershipNumber: "999000111" })), /999000111/));
+test("the membership number is on the PDF but never in the JSON file", () => {
+  const r = normalize(sale());
+  assert.doesNotMatch(fileBody(r), /999000111222/);
+  assert.match(JSON.stringify(r.print), /Member 999000111222/);
+});
 for (const [name, change] of [["id", { transactionBarcode: null }], ["date", { transactionDateTime: "" }], ["total", { total: null }]]) {
   test(`a receipt without ${name} is an error`, () => assert.throws(() => normalize({ ...sale(), ...change })));
 }

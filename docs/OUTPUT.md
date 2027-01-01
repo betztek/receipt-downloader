@@ -6,7 +6,7 @@ Two files per receipt with the same name, `.pdf` (to print) and `.json` (to proc
 
 **Same receipt, same bytes.** Neither file holds a download time, so a repeated download has the same checksum. A change to the format changes `schema`.
 
-The PDF is drawn from the same data and ends with the receipt's barcode, or only its number where the store shows no barcode. The table describes the JSON.
+The PDF follows the store's own receipt, barcode included. It also holds what the JSON leaves out on purpose: the membership number, and on gas receipts the authorization and transaction numbers. Don't parse it; its layout can change. The table describes the JSON.
 
 | Field | Meaning |
 |---|---|

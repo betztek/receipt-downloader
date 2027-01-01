@@ -10,7 +10,7 @@ Unofficial, not affiliated with Costco. It uses the same undocumented requests a
 
 - Talks only to the store, from the tab where you're signed in. No server, no analytics.
 - Your sign-in token is used inside that tab and never leaves it.
-- The membership number is never requested. Card numbers are cut to the last 4 digits.
+- The membership number is printed on the PDF, as on Costco's receipt, so share those with care. It is never in the JSON file or the plugin's own memory. Card numbers are cut to the last 4 digits.
 
 ## Install (Chrome, Windows or Linux)
 
@@ -23,7 +23,7 @@ Unofficial, not affiliated with Costco. It uses the same undocumented requests a
 2. Click the extension's button, then **Check for receipts**.
 3. **Save selected**. Each receipt becomes two files: a PDF to print and a JSON file for processing ([format](docs/OUTPUT.md)).
 
-**The PDF** is drawn by the extension from Costco's receipt data, with the same barcode as on Costco's page (none on gas receipts, like there). It is not Costco's own document and doesn't look the same. Not yet tried at a returns desk.
+**The PDF** is drawn by the extension from Costco's receipt data, with the same barcode as on Costco's page (none on gas receipts, like there). It has the same lines in the same order as Costco's page, with the name as text instead of the logo and a footer saying it's a copy. It is not Costco's own document. Not yet tried at a returns desk.
 
 **Where files go:** `Downloads/Receipts`, or any folder you pick with **Choose folder** (Chrome and Edge), such as one your cloud drive syncs. Chrome may ask for permission again after a restart. An existing file is never overwritten. Firefox can't do this yet and always uses Downloads.
 
