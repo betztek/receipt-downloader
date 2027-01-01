@@ -132,16 +132,21 @@ try {
   assert.ok(!(await app.isVisible("#skip")));
 
   // Online orders: every page is read, one that hasn't shipped isn't ticked, details are fetched only for what is saved.
-  placed = [order(), { ...order(), orderNumber: "9000000002", status: "Processing" }, { ...order(), orderNumber: "9000000003", shipToAddress: [] }];
-  await check("3 receipts, 2 new. 1 not final yet", []);
-  assert.deepEqual([...new Set(orderRequests.slice(-3).map((v) => v.pageNumber))], [1, 2, 3]);
+  placed = [order(), { ...order(), orderNumber: "9000000002", status: "Processing" }, { ...order(), orderNumber: "9000000003", shipToAddress: [] },
+    { ...order(), orderNumber: "9000000004", orderTotal: 65 }, { ...order(), orderNumber: "9000000005", orderTotal: null }];
+  await check("4 receipts, 3 new. 1 not final yet", []);
+  assert.match(await status.textContent(), /1 could not be read.*order 9000000005/);
+  assert.deepEqual([...new Set(orderRequests.slice(-5).map((v) => v.pageNumber))], [1, 2, 3, 4, 5]);
   assert.equal(detailRequests.length, 0);
   await app.click("text=Save selected");
-  await say("Saved 1 to Downloads/Receipts. 1 not saved: order 9000000003");
-  assert.deepEqual(detailRequests.flat().sort(), ["9000000001", "9000000003"]);
+  await say("Saved 2 to Downloads/Receipts. 1 not saved: order 9000000003");
+  assert.match(await status.textContent(), /don't add up to the total: order 9000000004/);
+  assert.deepEqual(detailRequests.flat().sort(), ["9000000001", "9000000003", "9000000004"]);
   if (process.argv[2]) await app.screenshot({ path: process.argv[2].replace(".png", "-orders.png") });
   assert.equal(await app.inputValue("#from"), "2026-01-05"); // held back by the two that aren't saved
   await app.check("#all");
+  assert.equal(await app.isChecked('#rows input[value="9000000002"]'), false); // not final: only on its own
+  await app.check('#rows input[value="9000000002"]');
   await app.click("text=I already have these");
   placed = [];
 

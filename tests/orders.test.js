@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detailsFrom, listed, normalizeOrder, ordersFrom, ordersRequest } from "../extension/lib/costco-orders.js";
+import { allOrders, detailsFrom, listed, normalizeOrder, ordersFrom, ordersRequest } from "../extension/lib/costco-orders.js";
 import { modules, returnCode } from "../extension/lib/databar.js";
 import { fileBody } from "../extension/lib/output.js";
 import { receiptPdf } from "../extension/lib/pdf.js";
@@ -96,7 +96,7 @@ test("one line that hasn't shipped makes the order wait", () => {
   assert.equal(listed(raw).waiting, "Backordered");
 });
 test("an answer of another shape is an error, not an empty list", () => {
-  for (const bad of [{}, { data: {} }, { data: { getOnlineOrders: [] } }, { data: { getOnlineOrders: [{}] } }, { errors: [{ message: "no" }] }]) assert.throws(() => ordersFrom(bad));
+  for (const bad of [{}, { data: {} }, { data: { getOnlineOrders: [] } }, { data: { getOnlineOrders: [{}] } }, { data: { getOnlineOrders: [{ bcOrders: null, totalNumberOfRecords: 3 }] } }, { errors: [{ message: "no" }] }]) assert.throws(() => ordersFrom(bad));
   assert.throws(() => detailsFrom(orderAnswer(null), "9000000001"));
   assert.throws(() => detailsFrom(orderAnswer(order()), "9000000002"), /another order/);
   assert.equal(detailsFrom(orderAnswer([order()]), "9000000001").orderNumber, "9000000001");
@@ -104,6 +104,39 @@ test("an answer of another shape is an error, not an empty list", () => {
 test("dates go out the way Costco's page sends them", () => {
   const { variables } = JSON.parse(ordersRequest("2026-08-01", "2027-01-31", 2).body);
   assert.deepEqual([variables.startDate, variables.endDate, variables.pageNumber], ["2026-8-01", "2027-1-31", 2]);
+});
+
+const numbered = (n) => Array.from({ length: n }, (_, i) => ({ ...order(), orderNumber: String(9000000001 + i) }));
+/** A store that sends pages of 10 from `list`. */
+const pages = (list) => async (page) => orderPage(list.slice((page - 1) * 10, page * 10), { page, total: list.length });
+test("every page is read", async () => {
+  const { found, unreadable } = await allOrders(pages(numbered(23)));
+  assert.equal(new Set(found.map((o) => o.id)).size, 23);
+  assert.deepEqual(unreadable, []);
+});
+test("a page that brings nothing new before the end is an error, not a shorter list", async () => {
+  const first = numbered(14);
+  let calls = 0;
+  await assert.rejects(allOrders(async () => { calls++; return orderPage(first.slice(0, 10), { total: 14 }); }), /14 online orders/);
+  assert.equal(calls, 2);
+});
+test("an unreadable order is named and doesn't hide the others", async () => {
+  const list = numbered(12);
+  list[3].orderTotal = null;
+  const { found, unreadable } = await allOrders(pages(list));
+  assert.equal(found.length, 11);
+  assert.deepEqual(unreadable, ["2026-01-05: order 9000000004: Costco receipt: order total is not a number"]);
+});
+test("a period without orders is empty", async () => {
+  for (const bcOrders of [[], null]) {
+    const json = { data: { getOnlineOrders: [{ bcOrders, totalNumberOfRecords: 0 }] } };
+    assert.deepEqual(await allOrders(async () => json), { found: [], unreadable: [] });
+  }
+});
+test("a coupon is a coupon in any spelling", () => {
+  const o = order();
+  for (const p of o.orderPayment.slice(1)) p.paymentType = "COUPON";
+  assert.deepEqual(normalizeOrder(o).payments.map((p) => p.method), ["Visa"]);
 });
 
 const latin1 = (b) => Buffer.from(b).toString("latin1");

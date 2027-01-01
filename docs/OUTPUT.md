@@ -21,7 +21,7 @@ The PDF follows the store's own receipt, barcode included. It also holds what th
 | `subtotal`, `tax`, `total` | Dollars; negative on a refund |
 | `items_sold`, `instant_savings` | As the store reports them; savings are already in the item lines |
 | `items_check` | `ok`: items + tax = total. `mismatch`: they don't. `na`: no items |
-| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it), `unit_price` (can differ from `amount`; `amount` counts), `discount_for` (the `sku` a discount belongs to); discounts are their own negative lines, and an online order's shipping and fees are lines too, without `sku`; `fuel` on gas |
+| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it), `unit_price` (can differ from `amount`; `amount` counts), `discount_for` (the `sku` a discount belongs to); discounts are their own negative lines, and an online order's shipping and surcharges are lines too, without `sku`; `fuel` on gas |
 | `payments[]` | `method`, `amount`, `card_last4` (or null) |
 
 Online orders: `store_type` is `OnlineOrder`, `time` is null (its zone is unknown) and `location` is `Online` or the pickup warehouse. Status, delivery days and tracking are not in the JSON: they change, and the file of an order must not. Costco gives no amount per parcel, while it may charge per parcel.

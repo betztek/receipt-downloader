@@ -39,6 +39,7 @@ const text = (...parts) => parts.map((p) => String(p ?? "").trim()).filter(Boole
 export function ordersFrom(json) {
   const answer = answerOf(json, "getOnlineOrders");
   const page = Array.isArray(answer) ? answer[0] : answer;
+  if (page?.totalNumberOfRecords === 0 && page.bcOrders == null) return { orders: [], total: 0 };
   if (!Array.isArray(page?.bcOrders) || !Number.isInteger(page.totalNumberOfRecords)) throw new Error("Costco's answer has changed: no order list in it");
   return { orders: page.bcOrders, total: page.totalNumberOfRecords };
 }
@@ -66,13 +67,36 @@ export function listed(raw) {
   return { ...identity(raw), location: "Online", items_check: "na", online: true, waiting: waiting === undefined ? "" : text(waiting) || "Unknown status" };
 }
 
+/** Every order of a period, in Costco's pages of 10. An unreadable one becomes a message, never a silent gap. */
+export async function allOrders(getPage) {
+  const seen = new Set(), found = [], unreadable = [];
+  for (let page = 1; ; page++) {
+    const { orders, total } = ordersFrom(await getPage(page));
+    const before = seen.size;
+    orders.forEach((raw, i) => {
+      const key = text(raw?.orderNumber) || `page ${page} row ${i}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      try {
+        found.push(listed(raw));
+      } catch (e) {
+        unreadable.push(`${String(raw?.orderPlacedDate ?? "unknown date").slice(0, 10)}: order ${text(raw?.orderNumber) || "without number"}: ${e.message}`);
+      }
+    });
+    if (seen.size >= total) return { found, unreadable };
+    if (seen.size === before) throw new Error(`Costco lists ${total} online orders in this period but sent ${seen.size}. Check again.`);
+  }
+}
+
 const isWarehouse = (to) => /^warehouse\s*#/i.test(text(to.firstName));
+
+const isCoupon = (p) => /coupon/i.test(text(p.paymentType));
 
 /** Discount lines. A coupon's code ends in the number of the item it is for; when that fits no item, or several, it counts for the whole order. */
 function discounts(raw, lines) {
   const total = amount(raw.discountAmount ?? 0, "discount");
   if (!total) return [];
-  const coupons = (raw.orderPayment ?? []).filter((p) => text(p.paymentType) === "Coupon");
+  const coupons = (raw.orderPayment ?? []).filter((p) => isCoupon(p));
   const known = coupons.reduce((s, c) => s + Math.round(amount(c.totalCharged, "coupon") * 100), 0);
   const row = (value, sku) => ({ sku: "", description: sku ? "Discount" : "Discount on order", quantity: 1, amount: -value, tax_flag: "", ...(sku && { discount_for: sku }) });
   if (known !== Math.round(total * 100)) return [row(total)];
@@ -84,7 +108,7 @@ function discounts(raw, lines) {
 
 const SHOP_CARDS = [["shopCardAppliedAmount", "Shop Card"], ["walletShopCardAppliedAmount", "Digital Shop Card"], ["giftOfMembershipAppliedAmount", "Gift of Membership"]];
 function payments(raw, total) {
-  const out = (raw.orderPayment ?? []).filter((p) => text(p.paymentType) !== "Coupon").map((p) => ({
+  const out = (raw.orderPayment ?? []).filter((p) => !isCoupon(p)).map((p) => ({
     method: text(p.paymentType), amount: amount(p.totalCharged, "payment amount"), card_last4: /(\d{4})$/.exec(text(p.cardNumber))?.[1] ?? null,
   }));
   // Not seen on a real order yet: whether store credit is also in the payment list. Add it only when that makes the sum right.
@@ -135,6 +159,6 @@ export function normalizeOrder(raw) {
     items_check: cents + Math.round(tax * 100) === Math.round(total * 100) ? "ok" : "mismatch",
     items,
     payments: payments(raw, total),
-    print: orderRows(raw, barcode),
+    print: orderRows(raw, barcode, isCoupon),
   };
 }

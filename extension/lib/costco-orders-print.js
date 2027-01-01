@@ -28,8 +28,8 @@ function parcels(item) {
   ]);
 }
 
-export function orderRows(raw, barcode) {
-  const paid = (raw.orderPayment ?? []).filter((p) => text(p.paymentType) !== "Coupon");
+export function orderRows(raw, barcode, isCoupon) {
+  const paid = (raw.orderPayment ?? []).filter((p) => !isCoupon(p));
   const extra = [["Retail Delivery Fee", raw.retailDeliveryFee], ["Grocery Surcharge", raw.grocerySurcharge], ["Frozen Surcharge", raw.frozenSurchargeFee],
     ["Non-Member Surcharge", raw.nonMemberSurchargeAmount], ["Shop Card", raw.shopCardAppliedAmount], ["Digital Shop Card", raw.walletShopCardAppliedAmount]].filter(([, v]) => v);
   const payment = paid.flatMap((p) => [text(p.paymentType), ...(/\d{4}$/.test(text(p.cardNumber)) ? [`Ending in ${text(p.cardNumber).slice(-4)}`] : [])]);
