@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.pyc
+dist/
+# Real receipts never belong in this public repo
+/Receipts/
+/private/
+
+costco-capture*.json
