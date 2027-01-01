@@ -11,16 +11,19 @@ The PDF follows the store's own receipt, barcode included. It also holds what th
 | Field | Meaning |
 |---|---|
 | `schema` | `receipt-downloader/1` |
-| `store`, `id` | Together the receipt's identity. Costco: the receipt's barcode number |
+| `store`, `id` | Together the receipt's identity. Costco: the receipt's barcode number (23 digits), or the online order number (10 digits) |
 | `date`, `time` | Local at the store; `time` is `HH:MM` or null |
 | `merchant`, `location`, `address`, `store_type` | Store name, warehouse, its street address, the store's own receipt type |
 | `store_reference` | Costco: warehouse, register, transaction and operator, as printed |
 | `barcode` | `type` and `text` of the barcode the store shows, or null |
-| `fulfilment` | `in-store`; later also `shipped`, `pickup`, `digital` |
+| `fulfilment` | `in-store`, `shipped`, `pickup` (sent to a warehouse) or `digital` (everything by electronic delivery) |
+| `ship_to[]` | Online orders only: `name` and `address` (`street, unit, town, ST ZIP`) per destination; never the billing address. Empty for `digital`, no name for `pickup` |
 | `subtotal`, `tax`, `total` | Dollars; negative on a refund |
 | `items_sold`, `instant_savings` | As the store reports them; savings are already in the item lines |
 | `items_check` | `ok`: items + tax = total. `mismatch`: they don't. `na`: no items |
-| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it), `unit_price` (can differ from `amount`; `amount` counts), `discount_for` (the `sku` a discount belongs to); discounts are their own negative lines; `fuel` on gas |
+| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it), `unit_price` (can differ from `amount`; `amount` counts), `discount_for` (the `sku` a discount belongs to); discounts are their own negative lines, and an online order's shipping and fees are lines too, without `sku`; `fuel` on gas |
 | `payments[]` | `method`, `amount`, `card_last4` (or null) |
+
+Online orders: `store_type` is `OnlineOrder`, `time` is null (its zone is unknown) and `location` is `Online` or the pickup warehouse. Status, delivery days and tracking are not in the JSON: they change, and the file of an order must not. Costco gives no amount per parcel, while it may charge per parcel.
 
 Unreadable id, date or amount: no file, an error on screen.

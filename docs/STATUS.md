@@ -4,16 +4,15 @@ Updated: 2027-01-01
 
 ## Now
 
-Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works on the real site (owner, Chrome on Windows, 2027-01-01) and against a fake Costco (`npm run e2e`).
+Version 0.2: Costco warehouse receipts, gas receipts and online orders to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Warehouse receipts work on the real site (owner, 2027-01-01); online orders only on recorded answers and the fake Costco (`npm run e2e`).
 
 ## Next session
 
-1. Online orders; the facts are in `docs/recon/costco.md`. If the phone turns out to be the owner's main device, Android goes first (asked 2026-12-29, not answered).
+1. First live run of online orders (owner). Then Firefox or Android: if the phone turns out to be the owner's main device, Android goes first (asked 2026-12-29, not answered).
 2. Gas receipts stay in, low priority (owner, 2027-01-01).
 
 ## Next
 
-- [ ] Online orders.
 - [ ] Firefox: the manifest is prepared, nothing tested. A permanent install needs signing by Mozilla.
 - [ ] Firefox for Android (owner asked, 2026-12-29), after the desktop version works on the real site. The `downloads` API is gone there (MDN compatibility data 8.1.14: removed in 79) and there is no folder picker, so saving needs another way: a download link with one zip per batch, or an upload to the user's cloud drive. Firefox 153+ has a [Default download location](https://support.mozilla.org/en-US/kb/downloads-firefox-android) setting for all downloads; the owner has an app that syncs a folder to a cloud drive, so the zip is the likely choice. Test on the phone: does the setting apply to downloads started from an extension page? A link gives no sign that the save finished, so the user would have to confirm it. Needs a build signed by Mozilla and a phone to test on.
 - [ ] Icons.
@@ -38,6 +37,7 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 ## Done (recent)
 
+- 2027-01-01 Online orders, with return barcode, built on recorded answers.
 - 2027-01-01 First live run: a saved receipt adds up and matches Costco's list. Fixed six findings of an independent review.
 - 2027-01-01 Recon done; barcode, fuel, discounts and sign-in renewal fixed from it.
 - 2027-01-01 Wakes or waits for a Costco tab Chrome would refuse.

@@ -23,7 +23,7 @@ const RECEIPTS_QUERY = `query receiptsWithCounts($startDate: String!, $endDate: 
       subTaxes { aTaxLegend aTaxAmount bTaxLegend bTaxAmount cTaxLegend cTaxAmount dTaxLegend dTaxAmount }
     }
   }
-}`.replace(/\s+/g, " ");
+}`;
 
 const pad = (n) => String(n).padStart(2, "0");
 const utc = (iso) => new Date(`${iso}T00:00:00Z`);
@@ -52,16 +52,11 @@ export function apiDate(day) {
   return `${d.getUTCMonth() + 1}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}`;
 }
 
-export function receiptsRequest(from, to) {
-  return {
-    url: API,
-    clientIdentifier: CLIENT_IDENTIFIER,
-    body: JSON.stringify({
-      query: RECEIPTS_QUERY,
-      variables: { startDate: apiDate(from), endDate: apiDate(to), documentType: "all", documentSubType: "all" },
-    }),
-  };
-}
+/** What `requestInPage` needs for a query. */
+export const request = (query, variables) => ({ url: API, clientIdentifier: CLIENT_IDENTIFIER, body: JSON.stringify({ query: query.replace(/\s+/g, " "), variables }) });
+
+export const receiptsRequest = (from, to) =>
+  request(RECEIPTS_QUERY, { startDate: apiDate(from), endDate: apiDate(to), documentType: "all", documentSubType: "all" });
 
 /**
  * Runs inside the Costco tab (chrome.scripting), so it can't use anything outside itself.
@@ -100,15 +95,20 @@ export async function requestInPage({ url, clientIdentifier, body }) {
   }
 }
 
+/** One query's part of an API answer. */
+export function answerOf(json, name) {
+  if (json?.errors?.length) throw new Error(`Costco refused the request: ${json.errors.map((e) => e.message).join("; ")}`);
+  return json?.data?.[name];
+}
+
 /** Receipts in an API answer; throws when the answer isn't the expected shape (never "no receipts" by accident). */
 export function receiptsFrom(json) {
-  if (json?.errors?.length) throw new Error(`Costco refused the request: ${json.errors.map((e) => e.message).join("; ")}`);
-  const list = json?.data?.receiptsWithCounts?.receipts;
+  const list = answerOf(json, "receiptsWithCounts")?.receipts;
   if (!Array.isArray(list)) throw new Error("Costco's answer has changed: no receipt list in it");
   return list;
 }
 
-function amount(value, field) {
+export function amount(value, field) {
   const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
   if (typeof n !== "number" || !Number.isFinite(n)) throw new Error(`Costco receipt: ${field} is not a number`);
   return Math.round(n * 100) / 100;

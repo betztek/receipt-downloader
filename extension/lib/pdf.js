@@ -2,9 +2,8 @@
 // Helvetica) so the extension needs no library and the same receipt gives the same bytes.
 //
 // Rows: { cells: [{ x | right | middle, text, bold, wrap }] } with positions as a part of the column width,
-// { center, bold, size }, { rule }, { gap }, { barcode }.
+// { center, bold, size }, { rule }, { gap }, { bars } (one character per module, "1" = bar).
 import { textWidth } from "./helvetica.js";
-import { modules } from "./itf.js";
 
 const PAGE = [612, 792], WIDTH = 288, LEFT = (PAGE[0] - WIDTH) / 2, TOP = 744, BOTTOM = 54;
 const SIZE = 10, BARS = 46;
@@ -28,8 +27,8 @@ function wrap(s, width) {
 function layout(row) {
   if (row.gap) return { height: row.gap, draw: () => [] };
   if (row.rule) return { height: 13, draw: (y) => [`0.6 G 0.5 w ${LEFT} ${f(y - 6)} m ${LEFT + WIDTH} ${f(y - 6)} l S`] };
-  if (row.barcode) {
-    const bars = modules(row.barcode);
+  if (row.bars) {
+    const { bars } = row;
     const unit = 1.2, x = (PAGE[0] - bars.length * unit) / 2;
     const rects = [...bars.matchAll(/1+/g)].map((m) => `${f(x + m.index * unit)} ${f(0)} ${f(m[0].length * unit)} ${BARS} re`);
     return { height: BARS + 4, draw: (y) => [`q 1 0 0 1 0 ${f(y - BARS)} cm ${rects.join(" ")} f Q`] };

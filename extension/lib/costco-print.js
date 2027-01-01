@@ -1,6 +1,8 @@
 // The lines of a Costco receipt as its own page shows them (docs/recon/costco.md), as rows for lib/pdf.js.
 // A few lines are fixed text there ("CHIP read", "P7") and refunds can say PURCHASE: copied as shown.
 
+import { modules } from "./itf.js";
+
 const text = (v) => String(v ?? "").trim();
 /** Costco puts the minus sign behind: 2.50- */
 const money = (n) => `${Math.abs(n).toFixed(2)}${n < 0 ? "-" : ""}`;
@@ -79,7 +81,7 @@ function warehouse(raw, barcode) {
   const hour = Number(time.slice(0, 2)) % 12 || 12;
 
   return [
-    ...header(raw), { gap: 4 }, ...(barcode ? [{ barcode: barcode.text }] : []), { center: text(raw.transactionBarcode) }, { gap: 8 },
+    ...header(raw), { gap: 4 }, ...(barcode ? [{ bars: modules(barcode.text) }] : []), { center: text(raw.transactionBarcode) }, { gap: 8 },
     { cells: [{ x: 0, text: `Member ${text(raw.membershipNumber)}` }] },
     ...items,
     line("SUBTOTAL", money(raw.subTotal)),
