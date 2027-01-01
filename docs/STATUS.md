@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-29
+Updated: 2027-01-01
 
 ## Now
 
@@ -23,7 +23,7 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 ## Owner
 
-- [ ] First live run on Windows: README → Install and Use. Report the status line and the State column, no receipt details in this repo.
+- [ ] First live run on Windows: first try (2027-01-01) stopped at "Cannot access contents of the page", reproduced with a sleeping or still-arriving Costco tab and fixed; retry pending. README → Install and Use. Report the status line and the State column, no receipt details in this repo.
 - [ ] Scan the barcode of a printed PDF and of the same receipt on Costco's page with a phone scanner app: same number? (Do this before relying on the PDF for a return.)
 - [ ] Recon: run the prompt in `docs/recon/costco.md` with Claude in Chrome; paste the answer and attach `costco-capture.json` in the private chat (real data is fine there, never here; owner, 2026-12-27).
 
@@ -41,5 +41,6 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 ## Done (recent)
 
+- 2027-01-01 Wakes or waits for a Costco tab Chrome would refuse.
 - 2026-12-29 Automatic From date.
 - 2026-12-27 First version, tests, CI; chosen folder, older receipts, PDF with barcode.

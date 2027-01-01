@@ -19,7 +19,10 @@ const ctx = await chromium.launchPersistentContext(profile, {
 try {
   const requests = [];
   let pending = null; // receipts for the next request only
-  await ctx.route("https://www.costco.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Fake Costco</title>" }));
+  await ctx.route("https://*.costco.com/**", async (r) => {
+    if (r.request().url().includes("slow")) await new Promise((ok) => setTimeout(ok, 1500));
+    return r.fulfill({ contentType: "text/html", body: "<title>Fake Costco</title>" });
+  });
   await ctx.route("https://ecom-api.costco.com/**", (r) => {
     const cors = { "access-control-allow-origin": "https://www.costco.com", "access-control-allow-headers": "*" };
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -33,9 +36,12 @@ try {
   const downloads = path.join(profile, "out");
   const cdp = await ctx.browser()?.newBrowserCDPSession() ?? await ctx.newCDPSession(app);
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+  // The polite pauses between requests run ten times faster here.
+  await app.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...rest) => real(f, ms >= 500 ? ms / 10 : ms, ...rest); });
   await app.goto(`chrome-extension://${new URL(worker.url()).host}/app.html`);
   const status = app.locator("#status");
-  const check = async (expected) => {
+  const check = async (expected, list = null) => {
+    pending = list;
     await app.click("text=Check for receipts");
     await app.waitForFunction((t) => document.getElementById("status").textContent.includes(t), expected);
   };
@@ -43,6 +49,7 @@ try {
   await check("No Costco tab is open");
   const store = await ctx.newPage();
   await store.goto("https://www.costco.com/myaccount/");
+  await app.bringToFront(); // Chromium slows timers in background tabs
   await check("signed out");
   assert.equal(requests.length, 0);
   await store.evaluate(() => { localStorage.setItem("idToken", "fake-token"); localStorage.setItem("clientID", "fake-client"); });
@@ -77,6 +84,21 @@ try {
   await app.waitForFunction((d) => document.getElementById("from").value === d, monthAgo);
   requests.length = 0;
   await check("2 receipts, 0 new");
+
+  // Chrome refuses a tab that is still on its way back from the sign-in site, and one it put to sleep.
+  await store.goto("https://signin.costco.com/");
+  await check("No Costco tab is open");
+  const arriving = store.goto("https://www.costco.com/slow");
+  await app.waitForFunction(async () => (await chrome.tabs.query({ url: "https://www.costco.com/*" })).length === 1);
+  await check("2 receipts, 0 new", [sale(), refund()]);
+  await arriving;
+  await app.bringToFront();
+  await app.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://www.costco.com/*" });
+    await chrome.tabs.discard(tab.id);
+  });
+  await app.waitForFunction(async () => (await chrome.tabs.query({ url: "https://www.costco.com/*", discarded: true })).length === 1);
+  await check("1 receipts, 0 new", [sale()]);
 
   // A chosen folder: the browser's private file system stands in for the picker, which a script can't click.
   await app.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Chosen", { create: true }); });

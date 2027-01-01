@@ -23,19 +23,40 @@ const say = (msg, error = false) => {
   $("status").classList.toggle("error", error);
 };
 
-async function costcoTab() {
+async function allowCostco() {
   // Firefox lets the user withhold site access; asking again is a no-op once it's granted.
   if (!(await chrome.permissions.request({ origins: [costco.SITE] }))) throw new Error("No permission to read costco.com");
-  const [tab] = await chrome.tabs.query({ url: costco.SITE });
-  if (!tab) throw new Error("No Costco tab is open. Open the orders page, sign in, then check again.");
-  return tab.id;
+}
+
+/** A Costco tab that can take a request. Chrome refuses one that is asleep or still arriving, so wake it and wait. */
+async function costcoTab() {
+  let woken = false;
+  for (let waited = 0; waited < 30000; waited += 250) {
+    const tabs = await chrome.tabs.query({ url: costco.SITE });
+    if (!tabs.length) {
+      throw new Error(waited ? "Costco went to its sign-in page. Sign in there, then check again."
+        : "No Costco tab is open. Open the orders page, sign in, then check again.");
+    }
+    tabs.sort((a, b) => a.discarded - b.discarded || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0)); // awake, then most recent
+    const [tab] = tabs;
+    // A page that never finishes loading will do after 10 seconds, once it has arrived (then its address is known).
+    if (!tab.discarded && tab.url && (tab.status === "complete" || (waited >= 10000 && !woken))) return tab.id;
+    if (tab.discarded && !woken) {
+      woken = true;
+      await chrome.tabs.reload(tab.id);
+    }
+    say("Waiting for the Costco tab to load…");
+    await sleep(250);
+  }
+  throw new Error("The Costco tab doesn't finish loading. Click that tab, reload it, then check again.");
 }
 
 async function check(from, to, pause = 500) {
-  const tabId = await costcoTab();
+  await allowCostco();
   const byId = new Map();
   const problems = [];
   for (const [start, end] of costco.windows(from, to)) {
+    const tabId = await costcoTab(); // each time: the page may have moved on since the last request
     say(`Checking ${start} to ${end}…`);
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId }, func: costco.requestInPage, args: [costco.receiptsRequest(start, end)],
