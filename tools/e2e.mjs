@@ -21,7 +21,8 @@ try {
   let pending = null; // receipts for the next request only
   await ctx.route("https://*.costco.com/**", async (r) => {
     if (r.request().url().includes("slow")) await new Promise((ok) => setTimeout(ok, 1500));
-    return r.fulfill({ contentType: "text/html", body: "<title>Fake Costco</title>" });
+    // Like the real page, loading it renews an expired sign-in token.
+    return r.fulfill({ contentType: "text/html", body: '<title>Fake Costco</title><script>if (localStorage.idToken?.includes(".")) localStorage.idToken = "renewed-token"</script>' });
   });
   await ctx.route("https://ecom-api.costco.com/**", (r) => {
     const cors = { "access-control-allow-origin": "https://www.costco.com", "access-control-allow-headers": "*" };
@@ -85,6 +86,12 @@ try {
   requests.length = 0;
   await check("2 receipts, 0 new");
 
+  // Costco's token lives 15 minutes. The tab is reloaded to renew it, and an expired one is never sent.
+  await store.evaluate(() => { localStorage.idToken = `x.${btoa(JSON.stringify({ exp: 1000 }))}.x`; });
+  const sent = requests.length;
+  await check("2 receipts, 0 new", [sale(), refund()]);
+  assert.ok(requests.slice(sent).every((q) => q.headers()["costco-x-authorization"] === "Bearer renewed-token"));
+
   // Chrome refuses a tab that is still on its way back from the sign-in site, and one it put to sleep.
   await store.goto("https://signin.costco.com/");
   await check("No Costco tab is open");
@@ -108,7 +115,7 @@ try {
   await app.waitForFunction(() => document.getElementById("where").textContent === "Chosen"); // remembered
 
   // Older receipts: the same year comes back until everything in it is handled, then the year before.
-  const old = { ...sale(), transactionBarcode: "00000000000000000003" };
+  const old = { ...sale(), transactionBarcode: "00000000000000000000003" };
   const older = async (list) => {
     const before = requests.length;
     pending = list;

@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modules } from "../extension/lib/code128.js";
 import { normalize } from "../extension/lib/costco.js";
+import { modules } from "../extension/lib/itf.js";
 import { receiptPdf } from "../extension/lib/pdf.js";
-import { sale } from "./synthetic.js";
+import { gas, sale } from "./synthetic.js";
 
-// Expected patterns come from the python-barcode library, not from this code.
+// Expected patterns come from bwip-js, the library Costco's page uses, not from this code,
+// with its wide bars and spaces (2 modules) set to the 3 measured on that page.
 const KNOWN = {
-  "00000000000000000001": "1101001110011011001100110110011001101100110011011001100110110011001101100110011011001100110110011001101100110011001101100101100111001100011101011",
-  "211234567890123456789": "11010011100110111001001011001110010001011000111000101101100001010011011110110101100111001000101100011100010110110000101001011110111011100101100100111001101100011101011",
+  "000000000000000000000001": "101010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010101110001110001010001011101110100011101",
+  "021031300501012601050042": "101010100011101110100011101010001000111011100011101010100011101110100010001010001011100011101010001011101110100010001011101110100010111000100010111010001011101110100010001011100011101010101110001110001010100011101011100011101",
 };
 for (const [digits, bars] of Object.entries(KNOWN)) {
-  test(`Code 128 for ${digits.length} digits`, () => assert.equal(modules(digits), bars));
+  test(`Interleaved 2 of 5 for ${digits}`, () => assert.equal(modules(digits), bars));
 }
+test("an odd number of digits or a letter is an error, not a wrong barcode", () => {
+  assert.throws(() => modules("123"));
+  assert.throws(() => modules("12A4"));
+});
 
 const latin1 = (bytes) => Buffer.from(bytes).toString("latin1");
 test("the PDF shows the items, total, card and receipt number", () => {
@@ -32,3 +37,9 @@ test("a long receipt runs onto more pages and keeps every item", () => {
   for (let i = 0; i < 150; i++) assert.ok(pdf.includes(`ITEM ${i}.`));
 });
 test("the same receipt always gives the same PDF", () => assert.deepEqual(receiptPdf(normalize(sale())), receiptPdf(normalize(sale()))));
+test("a gas receipt prints without a barcode, like Costco's, but with its number", () => {
+  const pdf = latin1(receiptPdf(normalize(gas())));
+  assert.doesNotMatch(pdf, / re /);
+  assert.ok(pdf.includes(gas().transactionBarcode));
+  assert.ok(pdf.includes("8.5 GAL Regular"));
+});

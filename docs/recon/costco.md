@@ -1,18 +1,42 @@
 # Costco: what we know about the site
 
-**Assumed** = seen in other public tools, not yet confirmed on the live site.
+**Verified** = seen on the live site by Claude in Chrome, 2027-01-01, and checked against the recorded answers. **Assumed** = not confirmed yet.
+
+## Warehouse and gas receipts
 
 | Fact | State |
 |---|---|
-| `POST https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql`, header names, `idToken` and `clientID` in localStorage | Assumed ([receipt-search-for-costco](https://github.com/chodizzle/receipt-search-for-costco), 2026-10-20; no license, so facts only, no code copied) |
-| `receiptsWithCounts` with M/DD/YYYY dates, `documentType: all` includes gas | Assumed (same) |
-| `tenderArray` fields | Assumed (a search result quoting a [public gist](https://gist.github.com/dlh3/7e18fec42cc7c43d51e93a6d2bcac6fb)) |
-| Discounts are negative lines with a `/item number` description | Assumed (same extension) |
-| `transactionDateTime` is local store time; refunds have negative amounts | Assumed |
-| The receipt barcode is Code 128 and holds `transactionBarcode` | Assumed |
-| `warehouseAddress1`, `taxFlag` | Assumed (the gist; the extension) |
-| Online orders: `getOnlineOrders`, `getOrderDetails` exist | Assumed; ship-to, shipment and payment fields unknown |
-| How far back receipts go | Unknown |
+| `POST https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql` | Verified |
+| Header names and values (`lib/costco.js`) | Assumed ([receipt-search-for-costco](https://github.com/chodizzle/receipt-search-for-costco), no license: facts only, no code copied) |
+| `receiptsWithCounts` by date: M/DD/YYYY, type `all` includes gas, no paging | Verified |
+| The date query also returns full items and payments when asked. Costco's page asks for a summary, then each receipt by `barcode` with `documentType` `warehouse` or `fuel` | Assumed (same extension); the fields themselves are verified on the barcode query |
+| Items + tax = total = payments, to the cent, on every receipt opened | Verified |
+| `transactionBarcode`: 23 digits, unique. Barcode: Interleaved 2 of 5 of `0` + that number, wide = 3 × narrow. None shown on gas | Verified bar for bar |
+| `transactionType` says `Sales` on some refunds: use the sign of `total` | Verified |
+| Discount: negative amount and `/1234567`, sometimes with spaces after the slash. A positive line with a slash is a bottle deposit | Verified |
+| `instantSavings` is already in the item lines | Verified |
+| `fuelUnitQuantity` is 10 on ordinary items; only real on `FuelReceipts` | Verified |
+| `tenderDescription` is null on gas; `tenderTypeName` is filled | Verified |
+| A receipt can have total 0 and no items (rebate paid out as cash) | Verified |
+| Unit × price can differ from `amount` (pharmacy): use `amount` | Verified |
+| The page offers ranges back to 2024-11-01. What the API returns before that | Unknown |
+| Car wash receipts | Not seen |
+
+## Sign-in
+
+- `idToken` in localStorage lasts 15 minutes; the page renews it silently on the next click (verified). That loading the orders page renews it is assumed.
+- `azure_token` can be long expired: don't use it.
+
+## Online orders (not built yet; verified unless marked)
+
+- `getOnlineOrders`: dates `YYYY-M-DD`, `warehouseNumber` `847`, paged by the server (`pageNumber`, `pageSize`, `totalNumberOfRecords`; page 2 not tested); the answer is a list. `getOrderDetails(orderNumbers)`.
+- Ship-to is `shipToAddress[]`; the name and address at the top level are billing. Ship to warehouse: first name `Warehouse #:`, last name the number, while `isShipToWarehouse` is false.
+- Parcels: `shipToAddress[].orderLineItems[].shipment[]`, keyed by `trackingNumber` (two can share a `packageNumber`).
+- `merchandiseTotal` − `discountAmount` + `shippingAndHandling` + `uSTaxTotal1` = `orderTotal`.
+- `orderPayment[]` also holds coupons, with the coupon code in `cardNumber`: never save that as a card number, and don't count it as money paid. No charge per parcel. Discount per item only on the Print Invoice page (`/OrderDetailPrintView?orderId=`).
+- Fees are lines with `isFeeItem`. `Shipped` can be the final status (gift cards, tires).
+- Return barcode: GS1 DataBar Expanded, `(98)21` + the order number padded to 18 digits.
+- Online orders returned in a warehouse show up as warehouse receipts, payment `RTC Ecom Purchase`.
 
 ## Prompt for Claude in Chrome
 
@@ -32,7 +56,7 @@ WHAT WE BELIEVE NOW (check it, don't assume it)
 - Warehouse receipts: query receiptsWithCounts, dates as M/DD/YYYY, documentType "all" includes gas.
 - Online orders: getOnlineOrders for the list, getOrderDetails for one order.
 - Discounts are separate lines with a negative amount and a description like "/1234567". Refund totals are negative.
-- The barcode on a receipt is Code 128 and holds the field transactionBarcode.
+- The barcode on a receipt is Interleaved 2 of 5 and holds "0" plus the field transactionBarcode.
 
 RULES
 - This is my own account and I want the real data: items, amounts, dates, order numbers and addresses are fine in your answer and in the file. It stays private.

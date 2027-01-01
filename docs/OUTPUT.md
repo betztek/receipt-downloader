@@ -6,7 +6,7 @@ Two files per receipt with the same name, `.pdf` (to print) and `.json` (to proc
 
 **Same receipt, same bytes.** Neither file holds a download time, so a repeated download has the same checksum. A change to the format changes `schema`.
 
-The PDF is drawn from the same data and ends with the receipt number as a Code 128 barcode. The table describes the JSON.
+The PDF is drawn from the same data and ends with the receipt's barcode, or only its number where the store shows no barcode. The table describes the JSON.
 
 | Field | Meaning |
 |---|---|
@@ -14,10 +14,13 @@ The PDF is drawn from the same data and ends with the receipt number as a Code 1
 | `store`, `id` | Together the receipt's identity. Costco: the receipt's barcode number |
 | `date`, `time` | Local at the store; `time` is `HH:MM` or null |
 | `merchant`, `location`, `address`, `store_type` | Store name, warehouse, its street address, the store's own receipt type |
+| `store_reference` | Costco: warehouse, register, transaction and operator, as printed |
+| `barcode` | `type` and `text` of the barcode the store shows, or null |
 | `fulfilment` | `in-store`; later also `shipped`, `pickup`, `digital` |
 | `subtotal`, `tax`, `total` | Dollars; negative on a refund |
+| `items_sold`, `instant_savings` | As the store reports them; savings are already in the item lines |
 | `items_check` | `ok`: items + tax = total. `mismatch`: they don't. `na`: no items |
-| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it); discounts are their own negative lines; `fuel` on gas |
+| `items[]` | `sku`, `description`, `quantity`, `amount`, `tax_flag` (as the store prints it), `unit_price` (can differ from `amount`; `amount` counts), `discount_for` (the `sku` a discount belongs to); discounts are their own negative lines; `fuel` on gas |
 | `payments[]` | `method`, `amount`, `card_last4` (or null) |
 
 Unreadable id, date or amount: no file, an error on screen.

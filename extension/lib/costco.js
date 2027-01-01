@@ -12,10 +12,12 @@ const CLIENT_IDENTIFIER = "481b1aec-aa3b-454b-b81b-48187e28f205";
 const RECEIPTS_QUERY = `query receiptsWithCounts($startDate: String!, $endDate: String!, $documentType: String!, $documentSubType: String!) {
   receiptsWithCounts(startDate: $startDate, endDate: $endDate, documentType: $documentType, documentSubType: $documentSubType) {
     receipts {
-      warehouseName warehouseAddress1 documentType transactionType transactionDateTime transactionBarcode
-      total subTotal taxes
-      itemArray { itemNumber itemDescription01 itemDescription02 unit amount taxFlag fuelUnitQuantity fuelUomCode }
-      tenderArray { tenderDescription amountTender displayAccountNumber }
+      warehouseName warehouseNumber registerNumber transactionNumber operatorNumber
+      warehouseAddress1 warehouseCity warehouseState warehousePostalCode
+      documentType transactionType transactionDateTime transactionBarcode
+      total subTotal taxes totalItemCount instantSavings
+      itemArray { itemNumber itemDescription01 itemDescription02 itemIdentifier unit amount taxFlag itemUnitPriceAmount fuelUnitQuantity fuelUomCode fuelGradeDescription }
+      tenderArray { tenderTypeName tenderDescription amountTender displayAccountNumber }
     }
   }
 }`.replace(/\s+/g, " ");
@@ -62,6 +64,12 @@ export async function requestInPage({ url, clientIdentifier, body }) {
   const token = localStorage.getItem("idToken");
   if (!token) return { error: "signed-out" };
   try {
+    const { exp } = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (exp * 1000 < Date.now() + 10000) return { error: "signed-out" };
+  } catch {
+    // no readable expiry time: let Costco decide
+  }
+  try {
     const res = await fetch(url, {
       method: "POST",
       credentials: "omit",
@@ -99,6 +107,9 @@ function amount(value, field) {
 const text = (...parts) => parts.map((p) => String(p ?? "").trim()).filter(Boolean).join(" ");
 const cents = (n) => Math.round(n * 100);
 
+/** "/1234567" or "/ 1234567" on a negative line: the item the discount belongs to. Deposits have a slash too, but are positive. */
+const discountFor = (i) => (i.amount < 0 ? /^\/\s*(\d+)$/.exec(text(i.itemDescription01))?.[1] : undefined);
+
 /** One Costco warehouse receipt -> common format. Throws on a missing id, date or amount. */
 export function normalize(raw) {
   const id = text(raw.transactionBarcode);
@@ -107,6 +118,7 @@ export function normalize(raw) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Costco receipt without a readable date");
   const total = amount(raw.total, "total");
   const tax = amount(raw.taxes ?? 0, "taxes");
+  const isGas = /fuel/i.test(raw.documentType);
   const items = (raw.itemArray ?? []).map((i) => {
     const item = {
       sku: text(i.itemNumber),
@@ -115,9 +127,14 @@ export function normalize(raw) {
       amount: amount(i.amount, "item amount"),
       tax_flag: text(i.taxFlag),
     };
-    if (i.fuelUnitQuantity) item.fuel = { quantity: i.fuelUnitQuantity, unit: text(i.fuelUomCode) };
+    if (i.itemUnitPriceAmount != null) item.unit_price = i.itemUnitPriceAmount;
+    const reference = discountFor(i);
+    if (reference) item.discount_for = reference;
+    // Costco sends fuelUnitQuantity 10 on ordinary items, so only trust it on a gas receipt.
+    if (isGas && i.fuelUnitQuantity) item.fuel = { quantity: i.fuelUnitQuantity, unit: text(i.fuelUomCode), grade: text(i.fuelGradeDescription) };
     return item;
   });
+  if (!items.length && (total || raw.totalItemCount)) throw new Error("Costco sent this receipt without its items");
   const sum = items.reduce((s, i) => s + cents(i.amount), 0);
   return {
     schema: "receipt-downloader/1",
@@ -128,15 +145,21 @@ export function normalize(raw) {
     merchant: "Costco",
     fulfilment: "in-store",
     location: text(raw.warehouseName),
-    address: text(raw.warehouseAddress1),
+    address: [raw.warehouseAddress1, raw.warehouseCity, text(raw.warehouseState, raw.warehousePostalCode)].map((s) => text(s)).filter(Boolean).join(", "),
+    // Printed on the receipt: warehouse, register, transaction, operator.
+    store_reference: text(raw.warehouseNumber, raw.registerNumber, raw.transactionNumber, raw.operatorNumber),
+    // Costco's page shows no barcode on gas receipts.
+    barcode: isGas || !/^\d+$/.test(id) ? null : { type: "interleaved2of5", text: id.length % 2 ? `0${id}` : id },
     store_type: text(raw.documentType, raw.transactionType),
     subtotal: raw.subTotal == null ? null : amount(raw.subTotal, "subTotal"),
     tax,
     total,
+    items_sold: raw.totalItemCount ?? null,
+    instant_savings: raw.instantSavings == null ? null : amount(raw.instantSavings, "instantSavings"),
     items_check: !items.length ? "na" : sum + cents(tax) === cents(total) ? "ok" : "mismatch",
     items,
     payments: (raw.tenderArray ?? []).map((t) => ({
-      method: text(t.tenderDescription),
+      method: text(t.tenderDescription) || text(t.tenderTypeName),
       amount: amount(t.amountTender, "payment amount"),
       card_last4: /(\d{4})\s*$/.exec(text(t.displayAccountNumber))?.[1] ?? null,
     })),

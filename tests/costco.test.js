@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { apiDate, normalize, normalizeAll, receiptsFrom, receiptsRequest, windows } from "../extension/lib/costco.js";
-import { answer, refund, sale } from "./synthetic.js";
+import { answer, gas, rebate, refund, sale } from "./synthetic.js";
 
 test("windows cover every day once, across a daylight-saving change and a leap day", () => {
   const w = windows("2027-11-01", "2028-03-20");
@@ -23,6 +23,30 @@ test("a sale keeps its local date, discount line, card and total", () => {
   assert.equal(r.items[2].amount, -5);
   assert.deepEqual(r.payments, [{ method: "VISA", amount: 25.31, card_last4: "0042" }]);
   assert.equal(r.items_check, "ok");
+});
+test("only gas has fuel: Costco sends a quantity of 10 on everything else", () => {
+  assert.equal(normalize(sale()).items[0].fuel, undefined);
+  assert.deepEqual(normalize(gas()).items[0].fuel, { quantity: 8.5, unit: "GAL", grade: "Regular" });
+  assert.equal(normalize(gas()).payments[0].method, "VI Acct #");
+});
+test("a discount names the item it belongs to; a deposit with the same slash is not a discount", () => {
+  const raw = sale();
+  raw.itemArray.push({ ...raw.itemArray[0], itemDescription01: "BOTTLE DEPST EE/1000002", itemDescription02: null, amount: 3 });
+  const { items } = normalize(raw);
+  assert.deepEqual(items.map((i) => i.discount_for), [undefined, undefined, "1000002", undefined]);
+});
+test("the barcode is the number with a 0 in front; none on gas", () => {
+  assert.deepEqual(normalize(sale()).barcode, { type: "interleaved2of5", text: "000000000000000000000001" });
+  assert.equal(normalize(gas()).barcode, null);
+});
+test("a receipt without items or total is still a receipt", () => {
+  const r = normalize(rebate());
+  assert.equal(r.total, 0);
+  assert.equal(r.items_check, "na");
+});
+test("a total without any items is an error, not an empty receipt", () => {
+  assert.throws(() => normalize({ ...sale(), itemArray: [] }), /items/);
+  assert.throws(() => normalize({ ...sale(), itemArray: null }), /items/);
 });
 test("a refund balances too", () => assert.equal(normalize(refund()).items_check, "ok"));
 test("items that don't add up are flagged, not corrected", () => {

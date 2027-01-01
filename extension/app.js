@@ -28,6 +28,29 @@ async function allowCostco() {
   if (!(await chrome.permissions.request({ origins: [costco.SITE] }))) throw new Error("No permission to read costco.com");
 }
 
+/** Costco's sign-in lasts 15 minutes; loading the orders page renews it. */
+async function renewSignIn(tabId) {
+  say("Renewing the Costco sign-in…");
+  const { url } = await chrome.tabs.get(tabId);
+  if (/ordersandpurchases/i.test(url)) await chrome.tabs.reload(tabId);
+  else await chrome.tabs.update(tabId, { url: costco.ORDERS_PAGE });
+  await sleep(2000);
+}
+
+async function ask(request) {
+  for (let attempt = 0; ; attempt++) {
+    const tabId = await costcoTab(); // each time: the page may have moved on since the last request
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: costco.requestInPage, args: [request] });
+    if (result?.error !== "signed-out") {
+      if (!result?.json) throw new Error(result?.error ?? "The Costco tab gave no answer. Reload it and try again.");
+      return result.json;
+    }
+    if (attempt === 5) throw new Error("Costco says you're signed out. Open the orders page, sign in, then check again.");
+    if (attempt === 0) await renewSignIn(tabId);
+    else await sleep(2000);
+  }
+}
+
 /** A Costco tab that can take a request. Chrome refuses one that is asleep or still arriving, so wake it and wait. */
 async function costcoTab() {
   let woken = false;
@@ -56,14 +79,8 @@ async function check(from, to, pause = 500) {
   const byId = new Map();
   const problems = [];
   for (const [start, end] of costco.windows(from, to)) {
-    const tabId = await costcoTab(); // each time: the page may have moved on since the last request
     say(`Checking ${start} to ${end}…`);
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId }, func: costco.requestInPage, args: [costco.receiptsRequest(start, end)],
-    });
-    if (result?.error === "signed-out") throw new Error("Costco says you're signed out. Open the orders page, sign in, then check again.");
-    if (!result?.json) throw new Error(result?.error ?? "The Costco tab gave no answer. Reload it and try again.");
-    const answer = costco.normalizeAll(costco.receiptsFrom(result.json));
+    const answer = costco.normalizeAll(costco.receiptsFrom(await ask(costco.receiptsRequest(start, end))));
     for (const r of answer.receipts) byId.set(r.id, r);
     problems.push(...answer.unreadable);
     await sleep(pause); // one request at a time, unhurried

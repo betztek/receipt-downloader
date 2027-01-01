@@ -1,6 +1,6 @@
 // A printable copy of a receipt: Letter pages, one column, barcode at the end. Written by hand
 // (PDF 1.4, built-in Courier) so the extension needs no library and the same receipt gives the same bytes.
-import { modules } from "./code128.js";
+import { modules } from "./itf.js";
 
 const PAGE = [612, 792], COLS = 48, SIZE = 10, LINE = 13; // points; Courier is 0.6 of its size wide
 const LEFT = (PAGE[0] - COLS * SIZE * 0.6) / 2, TOP = 730, BOTTOM = 60, BARCODE_SPACE = 110;
@@ -24,28 +24,32 @@ function wrap(s, width) {
 function lines(r) {
   const rule = "-".repeat(COLS);
   const out = [center(r.merchant.toUpperCase()), ...[r.location, r.address].filter(Boolean).flatMap((s) => wrap(s, COLS)).map(center),
-    center([r.date, r.time].filter(Boolean).join(" ")), ...(r.total < 0 ? [center("REFUND")] : []), rule];
+    center([`${r.date} ${r.time ?? ""}`.trim(), r.store_reference].filter(Boolean).join("   ")), ...(r.total < 0 ? [center("REFUND")] : []), rule];
   for (const i of r.items) {
     const amount = `${money(i.amount)} ${i.tax_flag || " "}`;
-    const [first, ...rest] = wrap(`${i.sku} ${i.description}`.trim(), COLS - 12);
+    const [first, ...rest] = wrap(`${i.sku} ${i.discount_for ? `DISCOUNT ${i.description}` : i.description}`.trim(), COLS - 12);
     out.push(row(first, amount), ...rest.map((s) => `  ${s}`));
-    if (i.fuel) out.push(`  ${i.fuel.quantity} ${i.fuel.unit}`);
+    if (i.fuel) out.push(`  ${i.fuel.quantity} ${i.fuel.unit} ${i.fuel.grade} @ ${i.unit_price}`);
     else if (Math.abs(i.quantity ?? 1) !== 1) out.push(`  quantity ${i.quantity}`);
   }
   out.push(rule);
   if (r.subtotal != null) out.push(row("SUBTOTAL", `${money(r.subtotal)}  `));
   out.push(row("TAX", `${money(r.tax)}  `), row("TOTAL", `${money(r.total)}  `), rule);
   for (const p of r.payments) out.push(row([p.method, p.card_last4 && `card ending ${p.card_last4}`].filter(Boolean).join(" "), `${money(p.amount)}  `));
+  if (r.items_sold != null) out.push(rule, row("ITEMS SOLD", `${r.items_sold}  `));
+  if (r.instant_savings) out.push(row("INSTANT SAVINGS", `${money(r.instant_savings)}  `));
   return out;
 }
 
-function barcode(text, y) {
-  const bars = modules(text);
+/** Barcode with the receipt number under it, or only the number where the store shows no barcode. */
+function ending(r, y) {
+  if (!r.barcode) return put(center(r.id), y);
+  const bars = modules(r.barcode.text);
   const unit = Math.min(1.5, (PAGE[0] - 72) / (bars.length + 20)); // 10 modules of white on each side
   const x = (PAGE[0] - bars.length * unit) / 2;
   const f = (n) => +n.toFixed(3);
   const rects = [...bars.matchAll(/1+/g)].map((m) => `${f(x + m.index * unit)} ${y} ${f(m[0].length * unit)} 54 re`);
-  return `${rects.join(" ")} f\n${put(center(text), y - 15)}`;
+  return `${rects.join(" ")} f\n${put(center(r.id), y - 15)}`;
 }
 const put = (s, y) => `BT /F1 ${SIZE} Tf ${LEFT} ${y} Td ${str(s)} Tj ET`;
 const note = (s, y) => `BT /F1 7 Tf ${LEFT} ${y} Td ${str(s)} Tj ET`;
@@ -65,7 +69,7 @@ export function receiptPdf(r) {
     y -= LINE;
   }
   need(BARCODE_SPACE);
-  pages.at(-1).push(barcode(r.id, y - 70));
+  pages.at(-1).push(ending(r, y - 70));
   pages.forEach((p, i) => p.push(note(`Made by Receipt Downloader from the store's online receipt data. Page ${i + 1} of ${pages.length}`, 36)));
 
   const kids = pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ");
