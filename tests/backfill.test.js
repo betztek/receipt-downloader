@@ -9,8 +9,9 @@ test("the first batch ends today and takes four requests", () => {
   assert.equal(b.to, TODAY);
   assert.equal(windows(b.from, b.to).length, 4);
 });
-test("batches join without a gap or overlap", () => {
+test("batches join on a shared day", () => {
   const a = batch(null, TODAY);
   const b = batch(next(a), TODAY);
-  assert.equal(Date.parse(a.from) - Date.parse(b.to), 864e5);
+  assert.equal(b.to, a.from);
+  assert.equal(windows(b.from, b.to).length, 4);
 });

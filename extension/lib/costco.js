@@ -29,17 +29,21 @@ const pad = (n) => String(n).padStart(2, "0");
 const utc = (iso) => new Date(`${iso}T00:00:00Z`);
 const iso = (d) => d.toISOString().slice(0, 10);
 
-/** Split [from, to] (YYYY-MM-DD, inclusive) into windows of at most 90 days, newest first, no overlap. */
+/**
+ * Split [from, to] (YYYY-MM-DD, inclusive) into windows of at most 90 days, newest first. They share their edge day:
+ * whether Costco counts the end date itself is unknown, and a receipt that comes twice is recognized by its number.
+ */
 export function windows(from, to) {
   const out = [];
   let end = utc(to);
   const floor = utc(from);
-  while (end >= floor) {
+  if (!(floor <= end)) throw new Error("The From date is after today");
+  for (;;) {
     const start = new Date(Math.max(floor.getTime(), end.getTime() - 89 * 864e5));
     out.push([iso(start), iso(end)]);
-    end = new Date(start.getTime() - 864e5);
+    if (start <= floor) return out;
+    end = start;
   }
-  return out;
 }
 
 /** Costco wants M/DD/YYYY here. */
@@ -76,6 +80,7 @@ export async function requestInPage({ url, clientIdentifier, body }) {
     const res = await fetch(url, {
       method: "POST",
       credentials: "omit",
+      redirect: "error", // the sign-in goes to Costco's own address and nowhere else
       headers: {
         "content-type": "application/json-patch+json",
         "client-identifier": clientIdentifier,
@@ -86,11 +91,12 @@ export async function requestInPage({ url, clientIdentifier, body }) {
       },
       body,
     });
-    if (res.status === 401 || res.status === 403) return { error: "signed-out" };
+    if (res.status === 401 || res.status === 403) return { error: "refused" };
     if (!res.ok) return { error: `Costco answered HTTP ${res.status}` };
     return { json: await res.json() };
-  } catch (e) {
-    return { error: `Request failed: ${e.message}` };
+  } catch {
+    // Not the browser's own message: it could quote a header.
+    return { error: "The request to Costco failed. Check the connection, reload the Costco tab and try again." };
   }
 }
 
@@ -167,7 +173,7 @@ export function normalize(raw) {
       amount: amount(t.amountTender, "payment amount"),
       card_last4: /(\d{4})\s*$/.exec(text(t.displayAccountNumber))?.[1] ?? null,
     })),
-    print: printRows(raw, barcode), // for the PDF only
+    print: printRows(raw, barcode, isGas), // for the PDF only
   };
 }
 

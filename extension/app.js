@@ -1,9 +1,9 @@
 import { batch, next } from "./lib/backfill.js";
 import { afterCheck, startDate } from "./lib/checks.js";
 import * as costco from "./lib/costco.js";
+import { downloadReceipt } from "./lib/downloads.js";
 import { canPick, loadFolder, rememberFolder, writeReceipt } from "./lib/folder.js";
-import { FOLDER, fileBody, fileName } from "./lib/output.js";
-import { receiptPdf } from "./lib/pdf.js";
+import { FOLDER } from "./lib/output.js";
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,10 +38,14 @@ async function renewSignIn(tabId) {
 }
 
 async function ask(request) {
+  let refused = false;
   for (let attempt = 0; ; attempt++) {
     const tabId = await costcoTab(); // each time: the page may have moved on since the last request
     const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: costco.requestInPage, args: [request] });
-    if (result?.error !== "signed-out") {
+    if (result?.error === "refused") { // once more with a fresh sign-in, then stop: repeating could look like abuse
+      if (refused) throw new Error("Costco refuses the request. Open the orders page, check that your orders show, then try again later.");
+      refused = true;
+    } else if (result?.error !== "signed-out") {
       if (!result?.json) throw new Error(result?.error ?? "The Costco tab gave no answer. Reload it and try again.");
       return result.json;
     }
@@ -61,7 +65,8 @@ async function costcoTab() {
         : "No Costco tab is open. Open the orders page, sign in, then check again.");
     }
     tabs.sort((a, b) => a.discarded - b.discarded || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0)); // awake, then most recent
-    const [tab] = tabs;
+    const orders = tabs.find((t) => !t.discarded && /ordersandpurchases/i.test(t.url ?? "")); // renewing reloads the tab, so spare the others
+    const tab = orders ?? tabs[0];
     // A page that never finishes loading will do after 10 seconds, once it has arrived (then its address is known).
     if (!tab.discarded && tab.url && (tab.status === "complete" || (waited >= 10000 && !woken))) return tab.id;
     if (tab.discarded && !woken) {
@@ -90,6 +95,7 @@ async function check(from, to, pause = 500) {
 }
 
 function render() {
+  $("skip").hidden = !unreadable.length;
   $("results").hidden = !found.length;
   $("rows").replaceChildren(...found.map((r) => {
     const tr = document.createElement("tr");
@@ -118,22 +124,6 @@ async function remember() {
   showFrom();
 }
 
-/** Resolves when the file is on disk, so a cancelled or failed save never counts as saved. */
-async function save(name, body, type) {
-  const url = URL.createObjectURL(new Blob([body], { type }));
-  try {
-    const id = await chrome.downloads.download({ url, filename: `${FOLDER}/${name}`, conflictAction: "uniquify", saveAs: false });
-    for (;;) {
-      const [item] = await chrome.downloads.search({ id });
-      if (item?.state === "complete") return;
-      if (!item || item.state === "interrupted") throw new Error(`Saving ${name} failed${item?.error ? `: ${item.error}` : ""}`);
-      await sleep(100);
-    }
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 /** Move on to the next older year only when nothing in this one is left to save. */
 async function closeBatch() {
   if (!openBatch || unreadable.length || found.some((r) => !done[r.id])) return;
@@ -142,9 +132,10 @@ async function closeBatch() {
   await chrome.storage.local.set({ olderTo });
 }
 
+const notSaved = () => `${unreadable.length} could not be read and won't be saved: ${unreadable.join("; ")}`;
 function report(prefix = "") {
   const count = `${prefix}${found.length} receipts, ${found.filter((r) => !done[r.id]).length} new.`;
-  if (unreadable.length) say(`${count} ${unreadable.length} could not be read and won't be saved: ${unreadable.join("; ")}`, true);
+  if (unreadable.length) say(`${count} ${notSaved()}`, true);
   else say(count);
 }
 
@@ -206,21 +197,28 @@ $("save").addEventListener("click", () => run(async () => {
   if (folder && (await folder.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(`No permission to write to ${folder.name}. Nothing was saved.`);
   for (const r of picked) {
     const others = new Set(Object.entries(done).filter(([id]) => id !== r.id).map(([, d]) => d.file));
-    const file = folder ? await writeReceipt(folder, r, others) : fileName(r, others);
-    if (!folder) {
-      await save(`${file}.pdf`, receiptPdf(r), "application/pdf");
-      await save(`${file}.json`, fileBody(r), "application/json");
-    }
+    const file = folder ? await writeReceipt(folder, r, others) : await downloadReceipt(chrome.downloads, r, others);
     done[r.id] = { file };
     await remember();
   }
   await closeBatch();
-  say(`Saved ${picked.length} to ${$("where").textContent}.`);
+  const saved = `Saved ${picked.length} to ${$("where").textContent}.`;
+  if (unreadable.length) say(`${saved} ${notSaved()}`, true);
+  else say(saved);
 }));
 $("have").addEventListener("click", () => run(async () => {
   for (const r of selected()) done[r.id] ??= { file: null };
   await remember();
   await closeBatch();
+}));
+// The only way past a receipt that never becomes readable; it was on screen until this click.
+$("skip").addEventListener("click", () => run(async () => {
+  const skipped = unreadable.length;
+  unreadable = [];
+  for (const key of Object.keys(checks.open)) if (key.startsWith("unreadable ")) delete checks.open[key];
+  await remember();
+  await closeBatch();
+  say(`Went on without ${skipped} unreadable. Save those on Costco's page yourself.`);
 }));
 $("forget").addEventListener("click", () => run(async () => {
   for (const r of selected()) {
@@ -229,6 +227,21 @@ $("forget").addEventListener("click", () => run(async () => {
   }
   await remember();
 }));
+
+// Two of these tabs would send requests at the same time and overwrite each other's memory: the second one waits.
+const buttons = [...document.querySelectorAll("button")];
+buttons.forEach((b) => (b.disabled = true));
+const start = $("status").textContent;
+await new Promise((ok) => {
+  let first = false;
+  navigator.locks.request("app", () => {
+    first = true;
+    ok();
+    return new Promise(() => {}); // held until this tab closes
+  });
+  setTimeout(() => first || say("Receipt Downloader is already open in another tab. Use that one, or close it.", true), 300);
+});
+say(start);
 
 const stored = await chrome.storage.local.get(["costco", "checks", "olderTo"]);
 done = stored.costco ?? {};
@@ -240,3 +253,4 @@ if (canPick()) {
   folder = await loadFolder();
 }
 showFolder();
+buttons.forEach((b) => (b.disabled = false));

@@ -39,6 +39,15 @@ try {
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
   // The polite pauses between requests run ten times faster here.
   await app.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...rest) => real(f, ms >= 500 ? ms / 10 : ms, ...rest); });
+  // Playwright renames downloads on disk: note the names the extension asks for, and report those back to it.
+  await app.addInitScript(() => {
+    if (!globalThis.chrome?.downloads) return;
+    const real = chrome.downloads.download.bind(chrome.downloads);
+    window.asked = [];
+    chrome.downloads.download = async (o) => { window.asked.push(o.filename); const id = await real(o); window.names = { ...window.names, [id]: o.filename }; return id; };
+    const search = chrome.downloads.search.bind(chrome.downloads);
+    chrome.downloads.search = async (q) => (await search(q)).map((i) => ({ ...i, filename: window.names[i.id] }));
+  });
   await app.goto(`chrome-extension://${new URL(worker.url()).host}/app.html`);
   const status = app.locator("#status");
   const check = async (expected, list = null) => {
@@ -60,12 +69,6 @@ try {
 
   assert.equal(await app.inputValue("#from"), "2026-01-05"); // held back by the unsaved receipts
 
-  // Playwright renames downloads on disk, so check the names the extension asks the browser for.
-  await app.evaluate(() => {
-    const real = chrome.downloads.download.bind(chrome.downloads);
-    window.asked = [];
-    chrome.downloads.download = (o) => { window.asked.push(o.filename); return real(o); };
-  });
   await app.click("text=Save selected");
   await app.waitForFunction(() => /^Saved|failed/.test(document.getElementById("status").textContent));
   assert.equal(await status.textContent(), "Saved 2 to Downloads/Receipts.");
@@ -106,6 +109,24 @@ try {
   });
   await app.waitForFunction(async () => (await chrome.tabs.query({ url: "https://www.costco.com/*", discarded: true })).length === 1);
   await check("1 receipts, 0 new", [sale()]);
+
+  // An unreadable receipt stays on screen after saving the rest, until the user goes on without it.
+  const say = (t) => app.waitForFunction((x) => document.getElementById("status").textContent.includes(x), t);
+  const good = { ...sale(), transactionBarcode: "00000000000000000000009", total: 24.99, taxes: 0 };
+  await check("1 could not be read", [good, { ...sale(), transactionBarcode: "00000000000000000000008", itemArray: [] }]);
+  await app.click("text=Save selected");
+  await say("Saved 1 to Downloads/Receipts. 1 could not be read");
+  await app.click("text=Go on without");
+  await say("Went on without 1");
+  assert.ok(!(await app.isVisible("#skip")));
+
+  // A second tab of the extension waits for the first.
+  const second = await ctx.newPage();
+  await second.goto(app.url());
+  await second.waitForFunction(() => document.getElementById("status").textContent.includes("already open"));
+  assert.ok(await second.isDisabled("#save") && await second.isDisabled("#older"));
+  await second.close();
+  await app.bringToFront();
 
   // A chosen folder: the browser's private file system stands in for the picker, which a script can't click.
   await app.evaluate(() => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Chosen", { create: true }); });

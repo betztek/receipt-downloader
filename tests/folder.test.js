@@ -16,7 +16,7 @@ const fakeDir = (files, failWrite = false) => ({
       files.set(name, "");
     }
     return {
-      getFile: async () => ({ size: files.get(name).length, text: async () => files.get(name) }),
+      getFile: async () => ({ size: files.get(name).length, text: async () => files.get(name), arrayBuffer: async () => Uint8Array.from(files.get(name)).buffer }),
       createWritable: async () => {
         let body = "";
         return {
@@ -52,6 +52,11 @@ test("a different file with that name is never overwritten", async () => {
   assert.equal(await writeReceipt(fakeDir(files), receipt), `${BASE} 2`);
   assert.equal(files.get(NAME), "something else");
   assert.ok(files.has(`${BASE} 2.pdf`));
+});
+test("when only the .json failed, a retry completes the pair instead of making a second one", async () => {
+  const files = new Map([[PDF, receiptPdf(receipt)], [NAME, ""]]);
+  assert.equal(await writeReceipt(fakeDir(files), receipt), BASE);
+  assert.deepEqual([...files.keys()].sort(), [NAME, PDF]);
 });
 test("a failed write is an error", async () => {
   await assert.rejects(writeReceipt(fakeDir(new Map(), true), receipt), /disk full/);

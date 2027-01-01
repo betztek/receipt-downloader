@@ -24,9 +24,14 @@ async function write(dir, name, body) {
   }
 }
 
+async function sameBytes(file, bytes) {
+  const there = new Uint8Array(await file.arrayBuffer());
+  return there.length === bytes.length && there.every((b, i) => b === bytes[i]);
+}
+
 /** Writes the receipt's .json and .pdf and returns their shared name. Never overwrites a different file; resolves once the browser has closed both files. */
 export async function writeReceipt(dir, receipt, taken = new Set()) {
-  const body = fileBody(receipt);
+  const body = fileBody(receipt), print = receiptPdf(receipt);
   const used = new Set(taken);
   for (;;) {
     const name = fileName(receipt, used);
@@ -34,12 +39,14 @@ export async function writeReceipt(dir, receipt, taken = new Set()) {
     const json = await existing(dir, `${name}.json`);
     const pdf = await existing(dir, `${name}.pdf`);
     const same = !!json?.size && (await json.text()) === body;
-    if (!same && (json?.size || pdf?.size)) {
+    // This receipt's own .pdf without its .json: an earlier save that failed halfway.
+    const half = !json?.size && !!pdf?.size && (await sameBytes(pdf, print));
+    if (!same && !half && (json?.size || pdf?.size)) {
       used.add(name);
       continue;
     }
     // PDF first: a .json then always has its .pdf beside it.
-    if (!pdf?.size) await write(dir, `${name}.pdf`, receiptPdf(receipt));
+    if (!pdf?.size) await write(dir, `${name}.pdf`, print);
     if (!same) await write(dir, `${name}.json`, body);
     return name;
   }

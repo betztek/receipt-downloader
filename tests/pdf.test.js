@@ -66,3 +66,20 @@ test("a long receipt runs onto more pages and keeps every item", () => {
   for (let i = 0; i < 150; i++) assert.ok(t.has(`ITEM ${i}.`));
 });
 test("the same receipt always gives the same PDF", () => assert.deepEqual(receiptPdf(normalize(sale())), receiptPdf(normalize(sale()))));
+test("only the last 4 digits of a card are printed, whatever Costco sends", () => {
+  for (const raw of [sale(), gas()]) {
+    raw.tenderArray[0].displayAccountNumber = "9999999999990042";
+    assert.doesNotMatch(texts(raw).join("|"), /99990042/);
+  }
+});
+test("gas with a second item and payment prints both", () => {
+  const raw = gas();
+  raw.itemArray.push({ ...raw.itemArray[0], fuelGradeDescription: "Premium" });
+  raw.tenderArray.push({ ...raw.tenderArray[0], tenderTypeName: "Shop Card" });
+  const t = texts(raw).join("|");
+  assert.match(t, /Regular.*Premium/);
+  assert.match(t, /VI Acct #.*Shop Card/);
+});
+test("a warehouse receipt whose number can't be a barcode keeps the warehouse layout", () => {
+  assert.ok(texts({ ...sale(), transactionBarcode: "ABC" }).includes("TOTAL TAX"));
+});

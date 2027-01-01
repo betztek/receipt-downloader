@@ -4,6 +4,7 @@
 const text = (v) => String(v ?? "").trim();
 /** Costco puts the minus sign behind: 2.50- */
 const money = (n) => `${Math.abs(n).toFixed(2)}${n < 0 ? "-" : ""}`;
+const last4 = (t) => text(t?.displayAccountNumber).slice(-4);
 const count = (n) => `${Math.abs(n)}${n < 0 ? "-" : ""}`;
 
 function header(raw) {
@@ -16,7 +17,7 @@ function header(raw) {
 }
 
 function gas(raw, barcodeNumber) {
-  const [item] = raw.itemArray, [paid] = raw.tenderArray;
+  const items = raw.itemArray, tenders = raw.tenderArray, [paid] = tenders;
   const [y, m, d] = raw.transactionDateTime.slice(0, 10).split("-");
   const pair = (left, right) => ({ cells: [{ x: 0, text: left }, { right: 1, text: right }] });
   return [
@@ -27,13 +28,13 @@ function gas(raw, barcodeNumber) {
     pair("Time:", raw.transactionDateTime.slice(11, 16)),
     pair("Auth#", text(paid?.tenderAuthorizationCode)),
     { gap: 8 },
-    pair(text(paid?.tenderTypeName), `************${text(paid?.displayAccountNumber)}`),
+    ...tenders.map((t) => pair(text(t.tenderTypeName), `************${last4(t)}`)),
     { gap: 8 },
     { cells: [{ x: 0, text: "Pump", bold: true }, { middle: 0.5, text: "Gallons", bold: true }, { right: 1, text: "Price", bold: true }] },
-    { cells: [{ x: 0, text: text(raw.registerNumber) }, { middle: 0.5, text: text(item.fuelUnitQuantity) }, { right: 1, text: `$${text(item.itemUnitPriceAmount)}` }] },
+    ...items.map((i) => ({ cells: [{ x: 0, text: text(raw.registerNumber) }, { middle: 0.5, text: text(i.fuelUnitQuantity) }, { right: 1, text: `$${text(i.itemUnitPriceAmount)}` }] })),
     { gap: 8 },
     { cells: [{ x: 0, text: "Product", bold: true }, { right: 1, text: "Amount", bold: true }] },
-    pair(text(item.fuelGradeDescription), `$${money(item.amount)}`),
+    ...items.map((i) => pair(text(i.fuelGradeDescription), `$${money(i.amount)}`)),
     { cells: [{ x: 0, text: "Total Sale", bold: true }, { right: 1, text: `$${money(raw.total)}`, bold: true }] },
     { gap: 8 },
     { center: `Sale - ${text(paid?.tenderEntryMethodDescription)}` },
@@ -78,14 +79,14 @@ function warehouse(raw, barcode) {
   const hour = Number(time.slice(0, 2)) % 12 || 12;
 
   return [
-    ...header(raw), { gap: 4 }, { barcode: barcode.text }, { center: text(raw.transactionBarcode) }, { gap: 8 },
+    ...header(raw), { gap: 4 }, ...(barcode ? [{ barcode: barcode.text }] : []), { center: text(raw.transactionBarcode) }, { gap: 8 },
     { cells: [{ x: 0, text: `Member ${text(raw.membershipNumber)}` }] },
     ...items,
     line("SUBTOTAL", money(raw.subTotal)),
     line("TAX", money(raw.taxes ?? 0)),
     { cells: [{ right: 0.26, text: "****", bold: true }, { x: 0.3, text: "TOTAL", bold: true }, { right: 1, text: money(raw.total), bold: true }] },
     { rule: true },
-    { cells: [{ x: 0, text: `XXXXXXXXXXXXX${text(tenders[0]?.displayAccountNumber)}` }, { right: 1, text: "CHIP read" }] },
+    { cells: [{ x: 0, text: `XXXXXXXXXXXXX${last4(tenders[0])}` }, { right: 1, text: "CHIP read" }] },
     { cells: [{ x: 0, text: `APPROVED - ${isRefund ? "REFUND" : "PURCHASE"}` }] },
     { cells: [{ x: 0, text: `AMOUNT: $${money(raw.total)}` }] },
     stamp,
@@ -104,4 +105,4 @@ function warehouse(raw, barcode) {
   ];
 }
 
-export const printRows = (raw, barcode) => (barcode ? warehouse(raw, barcode) : gas(raw, text(raw.transactionBarcode)));
+export const printRows = (raw, barcode, isGas) => (isGas ? gas(raw, text(raw.transactionBarcode)) : warehouse(raw, barcode));

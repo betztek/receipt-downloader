@@ -7,9 +7,10 @@
 | Fact | State |
 |---|---|
 | `POST https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql` | Verified |
-| Header names and values (`lib/costco.js`) | Assumed ([receipt-search-for-costco](https://github.com/chodizzle/receipt-search-for-costco), no license: facts only, no code copied) |
+| Header names and values (`lib/costco.js`) | Verified: they work (live run 2027-01-01; names from [receipt-search-for-costco](https://github.com/chodizzle/receipt-search-for-costco), no license: facts only, no code copied) |
 | `receiptsWithCounts` by date: M/DD/YYYY, type `all` includes gas, no paging | Verified |
-| The date query also returns full items and payments when asked. Costco's page asks for a summary, then each receipt by `barcode` with `documentType` `warehouse` or `fuel` | Assumed (same extension); the fields themselves are verified on the barcode query |
+| The date query also returns full items and payments when asked, so one request per 90 days is enough. Costco's page asks for a summary, then each receipt by `barcode` | Verified (live run 2027-01-01) |
+| Whether `endDate` itself is included | Unknown: windows share their edge day |
 | Items + tax = total = payments, to the cent, on every receipt opened | Verified |
 | `transactionBarcode`: 23 digits, unique. Barcode: Interleaved 2 of 5 of `0` + that number, wide = 3 × narrow. None shown on gas | Verified bar for bar |
 | `transactionType` says `Sales` on some refunds: use the sign of `total` | Verified |

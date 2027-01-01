@@ -4,13 +4,12 @@ Updated: 2027-01-01
 
 ## Now
 
-Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works in Chromium against a fake Costco (`npm run e2e`). Not yet run on the real site.
+Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Receipts` or a chosen folder, with memory of what's saved, and older receipts a year at a time. Works on the real site (owner, Chrome on Windows, 2027-01-01) and against a fake Costco (`npm run e2e`).
 
 ## Next session
 
-1. The owner's live run of the version of 2027-01-01. It settles the two assumptions left in `docs/recon/costco.md`: full items from the date query, and the headers. If items are missing, fetch each receipt by `barcode` instead.
-2. Then online orders; the facts are in the recon doc. If the phone turns out to be the owner's main device, Android goes first (asked 2026-12-29, not answered).
-3. Gas receipts stay in, low priority (owner, 2027-01-01).
+1. Online orders; the facts are in `docs/recon/costco.md`. If the phone turns out to be the owner's main device, Android goes first (asked 2026-12-29, not answered).
+2. Gas receipts stay in, low priority (owner, 2027-01-01).
 
 ## Next
 
@@ -40,6 +39,7 @@ Version 0.1: Costco warehouse receipts to PDF and JSON files in `Downloads/Recei
 
 ## Done (recent)
 
+- 2027-01-01 First live run: a saved receipt adds up and matches Costco's list. Fixed six findings of an independent review.
 - 2027-01-01 Recon done; barcode, fuel, discounts and sign-in renewal fixed from it.
 - 2027-01-01 Wakes or waits for a Costco tab Chrome would refuse.
 - 2026-12-29 Automatic From date.

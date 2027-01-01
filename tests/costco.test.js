@@ -4,13 +4,16 @@ import { apiDate, normalize, normalizeAll, receiptsFrom, receiptsRequest, window
 import { fileBody } from "../extension/lib/output.js";
 import { answer, gas, rebate, refund, sale } from "./synthetic.js";
 
-test("windows cover every day once, across a daylight-saving change and a leap day", () => {
+test("windows join on a shared day, never longer than 90 days, across a leap day", () => {
   const w = windows("2027-11-01", "2028-03-20");
   assert.equal(w[0][1], "2028-03-20");
   assert.equal(w.at(-1)[0], "2027-11-01");
-  const days = w.reduce((n, [a, b]) => n + (Date.parse(b) - Date.parse(a)) / 864e5 + 1, 0);
-  assert.equal(days, 141); // Nov 30 + Dec 31 + Jan 31 + Feb 29 + 20
-  for (let i = 1; i < w.length; i++) assert.equal(Date.parse(w[i - 1][0]) - Date.parse(w[i][1]), 864e5);
+  for (const [a, b] of w) assert.ok((Date.parse(b) - Date.parse(a)) / 864e5 + 1 <= 90);
+  for (let i = 1; i < w.length; i++) assert.equal(w[i][1], w[i - 1][0]);
+});
+test("a From date after today is an error, not a check that found nothing", () => {
+  assert.throws(() => windows("2026-01-06", "2026-01-05"), /after today/);
+  assert.throws(() => windows("", "2026-01-05"));
 });
 test("a one-day range is one window", () => assert.deepEqual(windows("2026-01-05", "2026-01-05"), [["2026-01-05", "2026-01-05"]]));
 test("dates go out as M/DD/YYYY", () => assert.equal(apiDate("2026-01-05"), "1/05/2026"));
